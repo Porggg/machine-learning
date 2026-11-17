@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL : formulation MDP — Cours interactif ML</title>
+<link rel="stylesheet" href="lib/katex/katex.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="pi">∇</span>ML · POSTECH</a>
+  <nav>
+    <a href="index.html">Accueil</a>
+    <a href="linear-regression.html">1 · Régression linéaire</a>
+    <a href="logistic-regression.html">2 · Régression logistique</a>
+    <a href="svm.html">3 · SVM</a>
+    <a href="model-selection.html">4 · Sélection de modèle</a>
+    <a href="neural-networks.html">5 · Réseaux de neurones</a>
+    <a href="online-learning.html">6 · Apprentissage en ligne</a>
+    <a href="vae.html">7 · VAE</a>
+    <a href="transformers.html">8 · Transformers</a>
+    <a href="kmeans.html">9 · k-means &amp; EM</a>
+    <a href="rl-mdp.html" class="active">10 · RL : MDP</a>
+    <a href="exercises.html">Entraînement</a>
+    <a class="local-only" href="homework.html">Devoirs</a>
+  </nav>
+</header>
+
+<div class="layout">
+<aside class="sidebar">
+  <h4>Sommaire</h4>
+  <div class="toc"></div>
+  <div class="legend">
+    <h4>Sources</h4>
+    <div><span class="src slides">Slides</span> au programme (slides du cours)</div>
+    <div><span class="src book">S&amp;B</span> manuel de référence (lien → page)</div>
+    <div><span class="src extra">Hors slides</span> complément, pas dans les slides</div>
+  </div>
+</aside>
+
+<main class="content"><div class="content-inner">
+
+<h1>Apprentissage par renforcement : la formulation MDP<span class="sub">Reinforcement Learning: Problem Formulation — MDP · politique · retour · fonctions de valeur · optimalité · équation de Bellman · cours 21 (17/11)</span></h1>
+<div class="sources">
+  <a class="src slides" href="../Slides/12-rl-prob.pdf" target="_blank">Slides 12-rl-prob (24 slides)</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=67" target="_blank">S&amp;B ch. 3 Finite MDPs p.53</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=77" target="_blank">S&amp;B §3.5 Markov Property</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=84" target="_blank">S&amp;B §3.7 Value Functions</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=89" target="_blank">S&amp;B §3.8 Optimal Value Functions</a>
+</div>
+
+<div class="box warn"><div class="box-title">Dernière partie du cours : l'apprentissage par renforcement</div>
+D'après le planning : MDP I et II (17 et 19/11, ce chapitre), puis itération de la politique et de la valeur (24/11), méthodes de Monte Carlo (26/11), différences temporelles (1/12), optimisation de la politique (8 et 10/12). <b>Examen 3 le 22/12.</b> Les numéros de slides de cette page sont ceux imprimés en bas des slides (« n / 24 ») ; la slide 4 occupe deux pages du PDF.
+</div>
+
+<p>Les chapitres précédents apprenaient à partir d'un <b>jeu de données fixé</b>. En apprentissage par renforcement (RL), il n'y a pas de données au départ : un <b>agent</b> agit dans un <b>environnement</b>, observe ce qui se passe et reçoit des <b>récompenses</b>. Ses actions changent ce qu'il verra ensuite, et une bonne action peut ne rapporter que bien plus tard. Ce premier cours ne donne pas encore d'algorithme : il pose le <b>problème</b>. Il dit ce qu'est l'environnement (un processus de décision markovien, MDP), ce que l'agent contrôle (une politique), ce qu'il cherche à maximiser (le retour espéré) et à quoi ressemble la solution (les valeurs optimales, qui vérifient l'équation de Bellman). Au début de chaque section, un encadré <span class="c-teal"><b>Où on en est</b></span> fait le point.</p>
+
+<h2 id="roadmap">Feuille de route</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=2" target="_blank">Slide 2 (plan)</a><a class="src slides" href="../Slides/12-rl-prob.pdf#page=11" target="_blank">Slide 10 (les trois questions)</a></div>
+<div class="flow">
+<a class="st" href="#interaction"><b>① Interagir · §1</b>$S_0,A_0,R_1,S_1,\dots$<i>l'agent agit, le monde répond</i></a><div class="ar">→</div>
+<a class="st" href="#mdp"><b>② Le modèle · §2</b>$(\mathcal S,\mathcal A,\mathcal R,p,d_0)$<i>un MDP fini</i></a><div class="ar">→</div>
+<a class="st" href="#markov"><b>③ Markov · §3</b>$p(s',r\mid s,a)$<i>le présent suffit</i></a><div class="ar">→</div>
+<a class="st" href="#return"><b>④ Le but · §4</b>$G_t = \sum_k\gamma^kR_{t+k+1}$<i>politique $\pi$, retour actualisé</i></a><div class="ar">→</div>
+<a class="st" href="#values"><b>⑤ Évaluer · §5</b>$v_\pi$, $q_\pi$<i>$v_\pi = \sum_a\pi\,q_\pi$</i></a><div class="ar">→</div>
+<a class="st" href="#optimal"><b>⑥ Optimalité · §6</b>$v_* = \max_\pi v_\pi$<i>une politique pour tous les états</i></a><div class="ar">→</div>
+<a class="st goal" href="#bellman"><b>⑦ Bellman · §7</b>$v_* = \max_a\sum p\,[r+\gamma v_*]$<i>ce qu'on résoudra ensuite</i></a>
+</div>
+
+<h3 id="roadmap-why">Le raisonnement, maillon par maillon</h3>
+<ol class="plan">
+<li><span class="n">①</span><b>Apprendre en agissant.</b> À chaque pas, l'agent observe un état, choisit une action, puis reçoit une récompense et un nouvel état. <span class="why">Les données dépendent des décisions de l'agent, et les récompenses peuvent arriver tard : ce n'est ni du supervisé (pas de bonne réponse donnée), ni du non supervisé (il y a un signal à maximiser).</span></li>
+<li><span class="n">②</span><b>Modéliser l'environnement par un MDP.</b> Des états, des actions, des récompenses, un noyau de transition $p$ et une loi initiale $d_0$. <span class="why">Avec des ensembles finis, tout tient dans des tableaux : c'est le cadre de ce cours.</span></li>
+<li><span class="n">③</span><b>Supposer la propriété de Markov.</b> L'état et l'action présents suffisent à prédire la suite. <span class="why">Sans elle, il faudrait tout l'historique pour décider ; avec elle, un seul noyau $p(s',r\mid s,a)$ décrit le monde, et on en déduit transitions et récompenses espérées.</span></li>
+<li><span class="n">④</span><b>Définir le but : le retour espéré.</b> L'agent suit une politique $\pi(a\mid s)$ et veut maximiser la somme actualisée des récompenses futures. <span class="why">Le facteur $\gamma\lt1$ garantit une somme finie ($|G_t|\le R_{\max}/(1-\gamma)$) et fixe l'importance du futur ; $G_t = R_{t+1}+\gamma G_{t+1}$.</span></li>
+<li><span class="n">⑤</span><b>Évaluer une politique.</b> $v_\pi(s)$ est le retour espéré depuis $s$ ; $q_\pi(s,a)$ celui qu'on obtient en imposant d'abord l'action $a$. <span class="why">$v_\pi$ est la moyenne des $q_\pi$ pondérée par $\pi$, et $q_\pi$ s'écrit avec $v_\pi$ et le noyau : un pas de récompense plus la valeur de la suite.</span></li>
+<li><span class="n">⑥</span><b>Définir l'optimalité.</b> $v_*(s) = \max_\pi v_\pi(s)$, un maximum calculé <b>état par état</b>. <span class="why">Théorème : pour un MDP fini avec $\gamma\lt1$, une même politique atteint ce maximum partout, et la politique gloutonne vis-à-vis de $q_*$ en est une.</span></li>
+<li><span class="n">⑦</span><b>Caractériser $v_*$.</b> $v_*(s) = \max_a\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_*(s')]$. <span class="why">Un système de $|\mathcal S|$ équations qu'on résoudra au prochain cours (itération de la valeur, de la politique) ; une fois $v_*$ connu, on obtient $q_*$ puis une politique optimale.</span></li>
+</ol>
+
+<div class="box intu"><div class="box-title">À la fin du chapitre, tu dois savoir…</div>
+<ul>
+<li>décrire le protocole d'interaction, définir un MDP $(\mathcal S,\mathcal A,\mathcal R,p,d_0)$, ce qu'est un MDP fini, une tâche continue ou épisodique ;</li>
+<li>énoncer la propriété de Markov et <b>démontrer</b> les formules de $p(s'\mid s,a)$, $r(s,a)$ et $r(s,a,s')$ à partir de $p(s',r\mid s,a)$ ;</li>
+<li>définir une politique (stochastique, déterministe) et le retour actualisé ; <b>démontrer</b> $G_t = R_{t+1}+\gamma G_{t+1}$ et $|G_t|\le R_{\max}/(1-\gamma)$ ;</li>
+<li>définir $v_\pi$ et $q_\pi$ et <b>démontrer</b> $v_\pi(s) = \sum_a\pi(a\mid s)q_\pi(s,a)$ et $q_\pi(s,a) = \sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$ ;</li>
+<li>définir $v_*$, $q_*$, l'ordre $\pi\ge\pi'$, énoncer le théorème d'optimalité et construire une politique optimale à partir de $q_*$ ;</li>
+<li><b>démontrer</b> $v_*(s) = \max_aq_*(s,a)$ (et dire pourquoi la dernière égalité tient) et l'équation d'optimalité de Bellman ; l'écrire pour un petit MDP.</li>
+</ul></div>
+
+<h2 id="notations">Notations du chapitre</h2>
+<p>Elles suivent Sutton &amp; Barto (S&amp;B) : <b>majuscules pour les variables aléatoires</b> ($S_t$, $A_t$, $R_t$, $G_t$), minuscules pour leurs valeurs ($s$, $a$, $r$). Plusieurs lettres ont déjà servi dans les chapitres précédents avec un autre sens : voir l'encadré qui suit le tableau.</p>
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th>Symbole</th><th>Se lit / signifie</th><th>Nature</th><th>Où</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="4">Le MDP</td></tr>
+<tr><td>$t = 0,1,2,\dots$</td><td>pas de temps (discret)</td><td>entier</td><td class="where">partout</td></tr>
+<tr><td>$\mathcal S$, $\mathcal A$, $\mathcal A(s)$, $\mathcal R$</td><td>ensembles des états, des actions, des actions possibles en $s$, des valeurs de récompense</td><td>ensembles (finis ici)</td><td class="where">§2 →</td></tr>
+<tr><td>$S_t$, $A_t$, $R_{t+1}$</td><td>état observé au temps $t$, action choisie, récompense reçue <b>après</b> $A_t$</td><td>v.a.</td><td class="where">§1 →</td></tr>
+<tr><td>$s, s'$ ; $a$ ; $r$</td><td>un état, l'état suivant ; une action ; une valeur de récompense</td><td>valeurs</td><td class="where">partout</td></tr>
+<tr><td>$\Delta(\mathcal X)$</td><td>l'ensemble des lois de probabilité sur $\mathcal X$</td><td>simplexe</td><td class="where">§2 →</td></tr>
+<tr><td>$p(s',r\mid s,a)$</td><td>noyau : probabilité d'arriver en $s'$ avec la récompense $r$ depuis $(s,a)$</td><td>$p:\mathcal S\times\mathcal A\to\Delta(\mathcal S\times\mathcal R)$</td><td class="where">§2 →</td></tr>
+<tr><td>$d_0$</td><td>loi de l'état initial $S_0$</td><td>$\in\Delta(\mathcal S)$</td><td class="where">§2</td></tr>
+<tr><td>$H_t = (S_{0:t},A_{0:t},R_{1:t})$</td><td>l'historique jusqu'au temps $t$ (action $A_t$ comprise)</td><td>v.a.</td><td class="where">§3</td></tr>
+<tr><td>$p(s'\mid s,a)$, $r(s,a)$, $r(s,a,s')$</td><td>probabilité de transition ; récompense espérée sachant $(s,a)$ ; sachant $(s,a,s')$</td><td>réels</td><td class="where">§3 →</td></tr>
+<tr class="grp"><td colspan="4">Politique et retour (§4)</td></tr>
+<tr><td>$\pi(a\mid s)$ ; $\pi(s)$</td><td>politique : probabilité de choisir $a$ en $s$ ; l'action d'une politique déterministe</td><td>$\pi:\mathcal S\to\Delta(\mathcal A)$ ; $\pi:\mathcal S\to\mathcal A$</td><td class="where">§4 →</td></tr>
+<tr><td>$\gamma\in[0,1]$</td><td>facteur d'actualisation (<i>discount factor</i>)</td><td>réel</td><td class="where">§4 →</td></tr>
+<tr><td>$G_t$</td><td>retour : $\sum_{k\ge0}\gamma^kR_{t+k+1}$</td><td>v.a. réelle</td><td class="where">§4 →</td></tr>
+<tr><td>$R_{\max}$, $T$</td><td>borne sur $|R_k|$ ; horizon fini</td><td>réel ; entier</td><td class="where">§4</td></tr>
+<tr class="grp"><td colspan="4">Valeurs (§5–7)</td></tr>
+<tr><td>$\E_\pi[\cdot]$</td><td>espérance quand l'agent suit $\pi$ (et que le monde suit $p$)</td><td>opérateur</td><td class="where">§5 →</td></tr>
+<tr><td>$v_\pi(s)$</td><td>valeur de l'état $s$ sous $\pi$ : $\E_\pi[G_t\mid S_t = s]$</td><td>$\mathcal S\to\R$</td><td class="where">§5 →</td></tr>
+<tr><td>$q_\pi(s,a)$</td><td>valeur de l'action $a$ en $s$, puis $\pi$ : $\E_\pi[G_t\mid S_t = s,A_t = a]$</td><td>$\mathcal S\times\mathcal A\to\R$</td><td class="where">§5 →</td></tr>
+<tr><td>$\pi\ge\pi'$</td><td>$v_\pi(s)\ge v_{\pi'}(s)$ pour <b>tout</b> $s$</td><td>ordre partiel</td><td class="where">§6</td></tr>
+<tr><td>$v_*$, $q_*$, $\pi_*$</td><td>valeurs optimales ; une politique optimale</td><td>fonctions ; politique</td><td class="where">§6–7</td></tr>
+</tbody></table></div>
+
+<div class="box warn"><div class="box-title">Pièges de notation</div>
+<ol>
+<li><b>La récompense de l'action $A_t$ s'appelle $R_{t+1}$</b>, pas $R_t$ : elle arrive avec l'état suivant $S_{t+1}$. La trajectoire est $S_0,A_0,R_1,S_1,A_1,R_2,\dots$</li>
+<li><b>Cinq « R » différents</b> : $\mathcal R$ (l'ensemble des récompenses possibles), $R_t$ (la récompense aléatoire), $r$ (une valeur), $r(s,a)$ (une espérance, donc une fonction), $R_{\max}$ (une borne).</li>
+<li><b>$p$ désigne plusieurs objets</b> : $p(s',r\mid s,a)$ (le noyau) et $p(s'\mid s,a)$ (sa marginale). On les distingue par le nombre d'arguments.</li>
+<li><b>$\pi$ est une politique</b>, pas $3{,}14$, et plus le poids d'un mélange (chapitre 9). $\pi(a\mid s)$ est une probabilité ; $\pi(s)$ une action (cas déterministe).</li>
+<li><b>Récompense ≠ retour ≠ valeur.</b> $R_{t+1}$ est immédiate ; $G_t$ est la somme (aléatoire) des récompenses futures ; $v_\pi(s)$ est l'espérance de $G_t$. Maximiser la récompense immédiate est le cas $\gamma = 0$.</li>
+<li><b>$v_\pi(s)$ ne dépend pas de $t$</b> : le noyau est le même à chaque pas et $\pi$ ne regarde que l'état. Partir de $s$ au temps 0 ou au temps 100 donne le même retour espéré.</li>
+<li><b>$q_\pi(s,a)$ impose la première action</b>, même si $\pi$ ne la choisirait jamais ; c'est seulement ensuite qu'on suit $\pi$.</li>
+<li><b>$v_*(s) = \max_\pi v_\pi(s)$ est un maximum par état</b> : a priori, la meilleure politique pour $s_1$ pourrait différer de celle pour $s_2$. Le théorème du §6 dit qu'une seule suffit.</li>
+<li><b>$\gamma = 1$ n'est permis qu'avec un horizon fini</b> ; avec un horizon infini, la somme peut diverger.</li>
+<li><b>$q_*$ et $q_{\pi_*}$</b> : la slide 22 écrit $q_{\pi_*}$ ; c'est la même fonction que $q_*$ (point 3 du théorème).</li>
+</ol></div>
+
+<div class="box intu"><div class="box-title">Mode d'emploi des scènes</div>
+<ul>
+<li>Deux exemples reviennent : le <b>robot recycleur</b> (2 états, S&amp;B ex. 3.7) et le <b>gridworld</b> 5×5 (S&amp;B ex. 3.8). Les valeurs affichées sont exactes (systèmes linéaires) ; les simulations montrent qu'elles sont des moyennes.</li>
+<li>Code couleur des slides : <span style="color:#fc6255"><b>rouge</b></span> = ce que décide la politique, <span style="color:#58c4dd"><b>bleu</b></span> = ce que décide l'environnement.</li>
+<li>Dans les grilles, clique sur une case pour l'examiner ; <b>◉ Affichage</b> (en haut à droite) masque ou affiche les éléments.</li>
+</ul></div>
+
+<!-- ===================================================================== -->
+<h2 id="interaction"><span class="num">1</span>Apprendre par interaction</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=3" target="_blank">Slide 3</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=67" target="_blank">S&amp;B §3.1 The Agent–Environment Interface</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Apprentissage supervisé (chapitres 1–5, 8), en ligne (chapitre 6), non supervisé (chapitres 7, 9) : toujours des données qu'on ne choisit pas.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un cadre où l'apprenant <b>agit</b>, et où ses actions déterminent ce qu'il observe et ce qu'il gagne.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>Le protocole d'interaction et la trajectoire $S_0,A_0,R_1,S_1,\dots$</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=2pWv7GOvuf0" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/2pWv7GOvuf0/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">David Silver (UCL / DeepMind)</span><span class="vid-t" style="display:block">RL Course — Lecture 1: Introduction to Reinforcement Learning</span><span class="vid-why" style="display:block">Agent, environnement, récompense, état : le vocabulaire du §1, avec beaucoup d'exemples.</span></span></a></div></div>
+
+<div class="box def"><div class="box-title">Protocole d'apprentissage (slide 3)</div>
+<ul>
+<li>L'agent observe un état initial $S_0$.</li>
+<li>Pour chaque pas de temps $t = 0,1,2,\dots$ (le temps est discret) :
+<ul><li>l'agent choisit une action $A_t$ au vu de l'état observé $S_t$ ;</li>
+<li>il observe la récompense $R_{t+1}$ et l'état suivant $S_{t+1}$.</li></ul></li>
+</ul>
+On obtient une <b>trajectoire</b> $S_0,A_0,R_1,S_1,A_1,R_2,S_2,A_2,\dots$
+</div>
+<div data-scene="rl-loop"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>l'agent</dt><dd><span class="ty">ce qu'on contrôle</span>Il ne décide que de l'action. Ce qu'il apprend, c'est une règle de décision (une politique, §4).</dd>
+<dt>l'environnement</dt><dd><span class="ty">tout le reste</span>Il reçoit l'action et produit la récompense et l'état suivant. On ne le contrôle pas, et en RL on ne le connaît en général pas (ici, au §7, on le supposera connu).</dd>
+<dt>la récompense $R_{t+1}$</dt><dd><span class="ty">un nombre réel</span>Le seul signal sur la qualité du comportement. Il dit « bien / mal », jamais « voici l'action qu'il fallait ».</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Qu'est-ce qui change par rapport à l'apprentissage supervisé ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Trois choses. ① <b>Pas de bonne réponse</b> : on reçoit une note (la récompense), pas l'étiquette de l'action correcte ; il faut essayer pour savoir. ② <b>Les données dépendent de l'agent</b> : les états visités dépendent des actions choisies, donc les observations ne sont pas i.i.d. et changent quand la politique change. ③ <b>Le crédit est retardé</b> : une action peut ne payer que beaucoup plus tard (sortir d'un labyrinthe, gagner une partie), et il faut savoir à quelles actions passées attribuer une récompense. Le cadre ressemble plutôt à l'apprentissage en ligne du chapitre 6 (on décide, puis on reçoit un retour), avec en plus un <b>état</b> qui garde la mémoire des actions passées.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="mdp"><span class="num">2</span>Le processus de décision markovien (MDP)</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=4" target="_blank">Slide 4</a><a class="src slides" href="../Slides/12-rl-prob.pdf#page=8" target="_blank">Slides 7–8 (exemples)</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=81" target="_blank">S&amp;B §3.6 Markov Decision Processes</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=73" target="_blank">S&amp;B §3.3–3.4 (tâches épisodiques / continues)</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Le protocole : état, action, récompense, état suivant (§1).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un modèle mathématique de l'environnement : comment sont tirés $R_{t+1}$ et $S_{t+1}$ ?</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>La définition d'un MDP, le cas fini, tâches continues et épisodiques ; l'hélicoptère et le robot recycleur.</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=lfHX2hHRMVQ" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/lfHX2hHRMVQ/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">David Silver (UCL / DeepMind)</span><span class="vid-t" style="display:block">RL Course — Lecture 2: Markov Decision Process</span><span class="vid-why" style="display:block">Tout ce chapitre en une leçon : processus de Markov, retour, $v_\pi$, $q_\pi$, équations de Bellman, optimalité.</span></span></a></div></div>
+
+<div class="box def"><div class="box-title">Processus de décision markovien (définition informelle, slide 4)</div>
+Un MDP est un quintuplet $(\mathcal S,\mathcal A,\mathcal R,p,d_0)$ :
+<ul>
+<li>$\mathcal S$ : un ensemble d'<b>états</b> ;</li>
+<li>$\mathcal A$ : un ensemble d'<b>actions</b> ($\mathcal A(s)$ est l'ensemble des actions possibles dans l'état $s$) ;</li>
+<li>$\mathcal R\subset\R$ : un ensemble de valeurs de <b>récompense</b> ;</li>
+<li>$p:\mathcal S\times\mathcal A\to\Delta(\mathcal S\times\mathcal R)$ : le <b>noyau</b> joint de transition et de récompense ;</li>
+<li>$d_0\in\Delta(\mathcal S)$ : la loi de l'<b>état initial</b>.</li>
+</ul>
+Exemple : $s_0\sim d_0$ est la position initiale d'un robot ; $a_0\in\mathcal A$ est « aller à droite » ; $p(s_1,r_1\mid s_0,a_0)$ est la probabilité de l'état suivant $s_1$ et de la récompense $r_1$.
+<ul>
+<li>Le MDP est <b>fini</b> si $\mathcal S$, $\mathcal A$ et $\mathcal R$ sont finis. <b>Le cours traite surtout des MDP finis.</b></li>
+<li>Par la propriété de Markov (§3), $p$ dit comment l'état et l'action présents déterminent la loi de l'état suivant et de la récompense.</li>
+<li>Le cours considère des tâches <b>continues</b> (l'interaction ne s'arrête jamais), pour simplifier les notations. Les tâches <b>épisodiques</b> se découpent en épisodes séparés (une partie, un trajet).</li>
+</ul>
+</div>
+<p>Pour un MDP fini, $p$ est un tableau : pour chaque paire $(s,a)$ avec $a\in\mathcal A(s)$, une loi de probabilité sur les couples $(s',r)$,
+$$p(s',r\mid s,a)\ge0,\qquad\sum_{s'\in\mathcal S}\sum_{r\in\mathcal R}p(s',r\mid s,a) = 1.$$
+Le MDP est entièrement décrit par ces nombres et par $d_0$. Il ne dit rien de l'agent : c'est la politique (§4) qui choisira les actions.</p>
+
+<div class="box def"><div class="box-title">Exemples de MDP (slides 7–8)</div>
+Routage de véhicules, pilotage d'hélicoptère, jeux, conduite autonome, finance, ordonnancement d'ascenseurs, économie d'énergie d'un centre de données…
+<ul><li><b>L'hélicoptère</b> (slide 8, démonstration d'Andrew Ng, 2008) : l'agent est l'hélicoptère, l'environnement est la nature. État : position, orientation, vitesse, vitesse angulaire… Action : pas collectif, pas cyclique, palonnier, gaz… Transition : étant donnés l'état de vol et la commande, $p(s'\mid s,a)$ décrit la loi de l'état suivant (les rafales de vent rendent l'issue aléatoire). Récompense : l'<b>opposé</b> de l'écart à la trajectoire voulue.</li></ul>
+</div>
+<div class="box def"><div class="box-title">Exemple fil rouge : le robot recycleur <span class="hint">hors slides · S&amp;B ex. 3.3 et 3.7</span></div>
+Un robot ramasse des canettes. Il ne voit que le niveau de sa batterie : $\mathcal S = \{\text{high},\text{low}\}$. En high, il peut chercher (<i>search</i>) ou attendre qu'on lui apporte une canette (<i>wait</i>) ; en low, il peut aussi aller se recharger (<i>recharge</i>). Donc $\mathcal A(\text{high}) = \{\text{search},\text{wait}\}$ et $\mathcal A(\text{low}) = \{\text{search},\text{wait},\text{recharge}\}$.
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th>$s$</th><th>$a$</th><th>$s'$</th><th>$r$</th><th>$p(s',r\mid s,a)$</th></tr></thead>
+<tbody>
+<tr><td>high</td><td>search</td><td>high</td><td>$r_{\text{search}}$</td><td>$\alpha$</td></tr>
+<tr><td>high</td><td>search</td><td>low</td><td>$r_{\text{search}}$</td><td>$1-\alpha$</td></tr>
+<tr><td>low</td><td>search</td><td>low</td><td>$r_{\text{search}}$</td><td>$\beta$</td></tr>
+<tr><td>low</td><td>search</td><td>high</td><td>$-3$ (batterie à plat : secouru et rechargé)</td><td>$1-\beta$</td></tr>
+<tr><td>high</td><td>wait</td><td>high</td><td>$r_{\text{wait}}$</td><td>$1$</td></tr>
+<tr><td>low</td><td>wait</td><td>low</td><td>$r_{\text{wait}}$</td><td>$1$</td></tr>
+<tr><td>low</td><td>recharge</td><td>high</td><td>$0$</td><td>$1$</td></tr>
+</tbody></table></div>
+Toutes les autres combinaisons ont une probabilité nulle. Dans les scènes : $\alpha = 0{,}8$, $\beta = 0{,}4$, $r_{\text{search}} = 2$, $r_{\text{wait}} = 1$ (on suppose $r_{\text{search}}>r_{\text{wait}}$ : chercher rapporte plus, mais vide la batterie).
+</div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\mathcal S$</dt><dd><span class="ty">ce que l'agent sait du monde</span>Un choix de modélisation : il doit contenir assez d'information pour que le futur ne dépende que de lui (§3).</dd>
+<dt>$p$</dt><dd><span class="ty">$|\mathcal S|\times|\mathcal A|$ lois</span>La « physique » de l'environnement. Aléatoire en général (vent, adversaire, bruit).</dd>
+<dt>$d_0$</dt><dd><span class="ty">loi de $S_0$</span>Elle ne sert que pour le premier état ; les valeurs $v_\pi(s)$ du §5 conditionnent sur l'état de départ et n'en dépendent pas.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Tâche continue ou épisodique : quelle différence pour les formules ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Dans une tâche épisodique, l'interaction s'arrête dans un état <b>terminal</b> (fin de partie) au temps $T$, et le retour est une somme finie $G_t = R_{t+1}+\dots+\gamma^{T-t-1}R_T$. Dans une tâche continue, la somme est infinie, d'où la nécessité de $\gamma\lt1$ (§4). S&amp;B (§3.4) unifie les deux : on remplace l'état terminal par un état <b>absorbant</b> qui boucle sur lui-même avec une récompense nulle. Le retour devient une somme infinie dont tous les termes après $T$ sont nuls, et les formules des tâches continues s'appliquent telles quelles. C'est pour cela que la slide 14 précise qu'un état terminal a une valeur nulle.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="markov"><span class="num">3</span>La propriété de Markov et le noyau</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=6" target="_blank">Slides 5–6</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=77" target="_blank">S&amp;B §3.5 The Markov Property</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=81" target="_blank">S&amp;B §3.6 éq. 3.6–3.8</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Le MDP $(\mathcal S,\mathcal A,\mathcal R,p,d_0)$ (§2).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Pourquoi un seul noyau $p(s',r\mid s,a)$ suffit-il, alors que l'historique s'allonge ? Et comment en tirer des quantités plus simples ?</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>La propriété de Markov ; transitions et récompenses espérées (preuves) ; la loi d'une trajectoire (preuve).</div></div></div>
+
+<div class="box def"><div class="box-title">Propriété de Markov (slide 5)</div>
+Soit $H_t = (S_{0:t},A_{0:t},R_{1:t})$ l'historique. La propriété de Markov s'écrit
+$$\mathbb P\{S_{t+1} = s',R_{t+1} = r\mid H_t\} = \mathbb P\{S_{t+1} = s',R_{t+1} = r\mid S_t,A_t\}.$$
+<ul>
+<li>L'état et l'action présents suffisent à prédire la loi de l'état suivant et de la récompense.</li>
+<li>On suppose aussi le noyau <b>homogène en temps</b> : le même $p(s',r\mid s,a)$ à chaque pas.</li>
+</ul>
+Figure de la slide : deux historiques différents arrivent dans le même état $s$ ; avec la même action $a$, c'est le même noyau $p(s',r\mid s,a)$ qui s'applique.
+</div>
+<div class="box thm"><div class="box-title">Proposition — transitions et récompenses espérées (slide 6)</div>
+$$\begin{aligned}
+p(s'\mid s,a) &:= \mathbb P\{S_{t+1} = s'\mid S_t = s,A_t = a\} = \sum_{r\in\mathcal R}p(s',r\mid s,a),\\
+r(s,a) &:= \E[R_{t+1}\mid S_t = s,A_t = a] = \sum_{r\in\mathcal R}r\sum_{s'\in\mathcal S}p(s',r\mid s,a),\\
+r(s,a,s') &:= \E[R_{t+1}\mid S_t = s,A_t = a,S_{t+1} = s'] = \sum_{r\in\mathcal R}r\,\frac{p(s',r\mid s,a)}{p(s'\mid s,a)}\qquad\text{si }p(s'\mid s,a)>0.
+\end{aligned}$$
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Transition : on marginalise $r$.</b> Les événements $\{S_{t+1} = s',R_{t+1} = r\}$, $r\in\mathcal R$, sont disjoints et leur union est $\{S_{t+1} = s'\}$ (la récompense prend une valeur dans $\mathcal R$). Sous la loi conditionnelle sachant $(S_t,A_t) = (s,a)$ : $\mathbb P\{S_{t+1} = s'\mid s,a\} = \sum_r\mathbb P\{S_{t+1} = s',R_{t+1} = r\mid s,a\} = \sum_rp(s',r\mid s,a)$.</div>
+<div class="step"><b>② Récompense espérée.</b> $R_{t+1}$ est discrète : $\E[R_{t+1}\mid s,a] = \sum_rr\,\mathbb P\{R_{t+1} = r\mid s,a\}$, et $\mathbb P\{R_{t+1} = r\mid s,a\} = \sum_{s'}p(s',r\mid s,a)$ (on marginalise $s'$ comme en ①).</div>
+<div class="step"><b>③ Sachant aussi $s'$.</b> Définition de la probabilité conditionnelle : $\mathbb P\{R_{t+1} = r\mid s,a,S_{t+1} = s'\} = \dfrac{\mathbb P\{S_{t+1} = s',R_{t+1} = r\mid s,a\}}{\mathbb P\{S_{t+1} = s'\mid s,a\}} = \dfrac{p(s',r\mid s,a)}{p(s'\mid s,a)}$, qui exige $p(s'\mid s,a)>0$. On prend l'espérance de $R_{t+1}$ sous cette loi.</div>
+<div class="step"><b>④ Cohérence</b> <span class="hint">hors slides</span>. $r(s,a) = \sum_{s'}p(s'\mid s,a)\,r(s,a,s')$ : la récompense espérée est la moyenne, sur l'état d'arrivée, des récompenses espérées sachant l'arrivée (espérance totale). Dans les formules, les $s'$ avec $p(s'\mid s,a) = 0$ ne comptent pas.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="rl-kernel"></div>
+<div class="box thm"><div class="box-title">Proposition — la loi d'une trajectoire <span class="hint">hors slides · utile pour comprendre $\E_\pi$</span></div>
+Si l'agent suit une politique $\pi$ (§4 : $A_t$ tirée selon $\pi(\cdot\mid S_t)$, sans regarder le reste de l'historique), alors
+$$\mathbb P\{S_0 = s_0,A_0 = a_0,R_1 = r_1,S_1 = s_1,\dots,S_T = s_T\} = d_0(s_0)\prod_{t=0}^{T-1}\pi(a_t\mid s_t)\,p(s_{t+1},r_{t+1}\mid s_t,a_t).$$
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Règle de la chaîne.</b> On écrit la loi jointe comme un produit de lois conditionnelles, dans l'ordre chronologique : $S_0$, puis $A_0$ sachant $S_0$, puis $(S_1,R_1)$ sachant $(S_0,A_0)$, puis $A_1$ sachant $H$ jusqu'à $S_1$, etc.</div>
+<div class="step"><b>② Chaque facteur.</b> $\mathbb P\{S_0 = s_0\} = d_0(s_0)$. L'action ne dépend que de l'état courant : $\pi(a_t\mid s_t)$. Le couple (état suivant, récompense) ne dépend que de $(s_t,a_t)$ par la propriété de Markov, avec le même noyau à chaque pas : $p(s_{t+1},r_{t+1}\mid s_t,a_t)$.</div>
+<div class="step"><b>③ Conséquence.</b> La loi de tout ce qui suit le temps $t$, sachant $S_t = s$, est donnée par le même produit, à partir de $s$ : elle ne dépend ni de ce qui précède, ni de $t$. C'est ce qui rendra $v_\pi(s)$ indépendant de $t$ et donnera les récurrences du §5.</div>
+<div class="qed">∎</div>
+</div></details>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$p(s',r\mid s,a)$</dt><dd><span class="ty">loi jointe</span>L'information complète : elle dit aussi comment la récompense dépend de l'état d'arrivée (robot : $-3$ seulement si la batterie lâche).</dd>
+<dt>$p(s'\mid s,a)$</dt><dd><span class="ty">marginale en $s'$</span>Ce qu'on garde si l'on ne regarde que les états. Ligne $(s,a)$ d'une matrice de transition.</dd>
+<dt>$r(s,a)$, $r(s,a,s')$</dt><dd><span class="ty">espérances conditionnelles</span>Ce qu'on garde des récompenses quand seule la moyenne compte, ce qui est le cas pour les valeurs (§5).</dd>
+</dl></details>
+<div class="box q"><div class="box-title">La propriété de Markov est-elle une hypothèse sur le monde ou sur l'état choisi ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Plutôt sur l'<b>état</b>. Le même système peut être markovien ou non selon ce qu'on met dans $S_t$. Pour l'hélicoptère, la position seule ne suffit pas : deux hélicoptères au même endroit, l'un immobile et l'autre lancé à pleine vitesse, n'auront pas la même position suivante. Avec position <b>et</b> vitesse (et orientation, vitesse angulaire…), le passé n'apporte plus rien. S&amp;B (§3.5) le dit ainsi : l'état idéal résume tout le passé utile. Dans le pire des cas, on peut prendre l'historique complet $H_t$ comme état, et le processus devient markovien, mais l'ensemble des états explose. Le RL « classique » suppose qu'on dispose d'un bon état.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="return"><span class="num">4</span>Le but : politique et retour</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=11" target="_blank">Slides 10–13</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=71" target="_blank">S&amp;B §3.2 Goals and Rewards</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=73" target="_blank">S&amp;B §3.3 Returns</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>L'environnement : un MDP, décrit par $p(s',r\mid s,a)$ (§2–3).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Ce que l'agent choisit, et ce qu'il cherche à obtenir.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>L'objectif du RL ; la politique ; le retour actualisé, sa récurrence et sa borne (preuves).</div></div></div>
+
+<div class="box def"><div class="box-title">Le but du RL (slide 10)</div>
+Trouver une <b>politique optimale</b>, qui maximise la <b>récompense cumulée espérée</b> (le <b>retour espéré</b>). Le retour espéré est la moyenne de la somme actualisée des récompenses, à partir du pas courant. Trois questions : qu'est-ce qu'une politique ? qu'est-ce que le retour espéré ? qu'est-ce qui rend une politique optimale ?
+</div>
+<div class="box def"><div class="box-title">Politique (slide 11)</div>
+Une politique $\pi:\mathcal S\to\Delta(\mathcal A)$ associe à chaque état une loi de probabilité sur les actions possibles dans cet état : $\pi(a\mid s)\ge0$ et $\sum_{a\in\mathcal A(s)}\pi(a\mid s) = 1$.
+<ul>
+<li>Dans la trajectoire $(S_0,A_0,R_1,S_1,A_1,R_2,S_2,A_2,\dots)$, le noyau $p$ détermine la loi des $S$ et des $R$ (en bleu sur la slide) ; la politique $\pi$ détermine la loi des $A$ (en rouge).</li>
+<li>Une politique <b>déterministe</b> choisit une seule action par état ; on l'écrit $\pi:\mathcal S\to\mathcal A$.</li>
+</ul>
+Exemple de la slide, avec 3 états et 3 actions :
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th>État</th><th colspan="3">$s_1$</th><th colspan="3">$s_2$</th><th colspan="3">$s_3$</th></tr>
+<tr><th>Action</th><th>$a_1$</th><th>$a_2$</th><th>$a_3$</th><th>$a_1$</th><th>$a_2$</th><th>$a_3$</th><th>$a_1$</th><th>$a_2$</th><th>$a_3$</th></tr></thead>
+<tbody>
+<tr><td>$\pi_1(a\mid s)$</td><td>1,0</td><td>0</td><td>0</td><td>0,5</td><td>0,5</td><td>0</td><td>0,2</td><td>0,3</td><td>0,5</td></tr>
+<tr><td>$\pi_2(a\mid s)$</td><td>0</td><td>1,0</td><td>0</td><td>1/3</td><td>1/3</td><td>1/3</td><td>0</td><td>0,5</td><td>0,5</td></tr>
+</tbody></table></div>
+</div>
+<div class="box q"><div class="box-title">Ces deux tableaux sont-ils des politiques ? Sont-elles déterministes ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Oui : dans chaque état, les trois nombres sont positifs et somment à 1 ($1+0+0$, $0{,}5+0{,}5+0$, $0{,}2+0{,}3+0{,}5$ pour $\pi_1$ ; $0+1+0$, $3\times\frac13$, $0+0{,}5+0{,}5$ pour $\pi_2$). Aucune n'est déterministe : $\pi_1$ l'est en $s_1$ (toujours $a_1$) mais tire au hasard en $s_2$ et $s_3$ ; $\pi_2$ est déterministe en $s_1$ seulement. Une politique déterministe aurait un seul 1 par état. Remarque : la politique ne dépend que de l'état courant, pas du temps ni de l'historique (on dit qu'elle est <b>stationnaire</b> et <b>markovienne</b>).</p></div></details></div>
+
+<div class="box def"><div class="box-title">Retour (slide 12)</div>
+Le <b>retour actualisé</b> au temps $t$ est
+$$G_t := R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\cdots = \sum_{k=0}^\infty\gamma^kR_{t+k+1},$$
+où $R_k$ est la récompense reçue au temps $k$ et $\gamma$ un facteur d'actualisation.
+<ul>
+<li>$R_{t+1}$ est la récompense immédiate, celle qui suit l'action $A_t$.</li>
+<li>Pour un horizon fini $T$ : $G_t := R_{t+1}+\gamma R_{t+2}+\cdots+\gamma^{T-t-1}R_T$.</li>
+<li>Le facteur règle le poids des récompenses futures : $\gamma = 0$, seule la récompense immédiate compte ; $0\lt\gamma\lt1$, les récompenses lointaines pèsent moins ; $\gamma = 1$, toutes pèsent autant (valable pour un horizon fini).</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Proposition — structure récursive du retour (slide 13)</div>
+$$G_t = R_{t+1}+\gamma G_{t+1}.$$
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Isoler le premier terme.</b> $G_t = R_{t+1}+\sum_{k=1}^\infty\gamma^kR_{t+k+1}$.</div>
+<div class="step"><b>② Changer d'indice.</b> Avec $j = k-1$ : $\sum_{k\ge1}\gamma^kR_{t+k+1} = \gamma\sum_{j\ge0}\gamma^jR_{(t+1)+j+1} = \gamma G_{t+1}$. (Factoriser $\gamma$ dans une série convergente est permis ; la convergence vient de la proposition suivante.)</div>
+<div class="step"><b>③ Horizon fini.</b> Même calcul avec des sommes finies : $G_t = R_{t+1}+\gamma\sum_{j=0}^{T-t-2}\gamma^jR_{t+j+2} = R_{t+1}+\gamma G_{t+1}$, avec $G_T = 0$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box thm"><div class="box-title">Proposition — le retour est borné (slide 13)</div>
+Avec un horizon infini, si $0\le\gamma\lt1$ et $|R_k|\le R_{\max}$ pour tout $k$, alors
+$$|G_t|\le\frac{R_{\max}}{1-\gamma},$$
+donc le retour espéré est fini.
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Convergence absolue.</b> $\sum_k|\gamma^kR_{t+k+1}|\le\sum_k\gamma^kR_{\max}\lt\infty$ : la série converge absolument, donc converge, et $G_t$ est bien défini.</div>
+<div class="step"><b>② Inégalité triangulaire.</b> $|G_t| = \big|\sum_k\gamma^kR_{t+k+1}\big|\le\sum_k\gamma^k|R_{t+k+1}|\le\sum_k\gamma^kR_{\max}$.</div>
+<div class="step"><b>③ Série géométrique.</b> $R_{\max}\sum_{k=0}^\infty\gamma^k = \dfrac{R_{\max}}{1-\gamma}$ pour $0\le\gamma\lt1$. La borne vaut pour chaque trajectoire, donc aussi pour l'espérance : $|\E[G_t]|\le\E|G_t|\le R_{\max}/(1-\gamma)$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="rl-return"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\pi$</dt><dd><span class="ty">$|\mathcal S|$ lois</span>Tout ce que l'agent contrôle. Apprendre en RL, c'est chercher une bonne politique.</dd>
+<dt>$G_t$</dt><dd><span class="ty">variable aléatoire</span>Il dépend de toute la suite de la trajectoire, donc de $\pi$ et de $p$. On ne peut maximiser que son espérance.</dd>
+<dt>$\gamma$</dt><dd><span class="ty">hyperparamètre du problème</span>$1/(1-\gamma)$ joue le rôle d'un horizon effectif : avec $\gamma = 0{,}9$, environ 10 pas comptent vraiment ; avec $0{,}99$, une centaine.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Pourquoi actualiser les récompenses futures ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Raison mathématique : pour une tâche continue, sans $\gamma\lt1$, la somme des récompenses peut être infinie (+1 à chaque pas) et toutes les politiques auraient la même valeur $+\infty$ ; la borne $R_{\max}/(1-\gamma)$ règle le problème. Raisons de modélisation : une récompense certaine maintenant vaut mieux qu'une récompense incertaine plus tard (comme un taux d'intérêt) ; et $\gamma$ peut se lire comme la probabilité $1-\gamma$ que l'interaction s'arrête à chaque pas. Le choix de $\gamma$ change la politique optimale : dans la scène, avec la suite « +1 tout de suite » contre « +0,3 à chaque pas à partir du pas 2 », un agent myope ($\gamma$ petit) prend le +1, un agent patient attend.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="values"><span class="num">5</span>Évaluer une politique : $v_\pi$ et $q_\pi$</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=15" target="_blank">Slides 14–16</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=84" target="_blank">S&amp;B §3.7 Value Functions éq. 3.10–3.12</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=86" target="_blank">S&amp;B ex. 3.8 Gridworld</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Une politique $\pi$ et le retour $G_t$ (§4) ; la loi d'une trajectoire (§3).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un nombre qui dise si une politique est bonne, état par état ; et un moyen de le calculer.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>$v_\pi$ et $q_\pi$ ; $v_\pi = \sum_a\pi\,q_\pi$ (preuve) ; $q_\pi$ à partir de $v_\pi$ et du noyau (preuve) ; l'équation de Bellman pour $v_\pi$ et sa résolution.</div></div></div>
+
+<div class="box def"><div class="box-title">Fonction de valeur d'état (slide 14)</div>
+La <b>valeur</b> d'un état $s$ sous une politique $\pi$ est le retour espéré quand on part de $s$ et qu'on suit $\pi$ :
+$$v_\pi(s) := \E_\pi[G_t\mid S_t = s] = \E_\pi\Big[\sum_{k=0}^\infty\gamma^kR_{t+k+1}\ \Big|\ S_t = s\Big].$$
+<ul>
+<li>$\E_\pi$ moyenne à la fois sur le hasard de la politique et sur celui de l'environnement.</li>
+<li>Dans une tâche épisodique, un état terminal a une valeur nulle.</li>
+<li>La fonction $v_\pi$ donne le retour espéré depuis chaque état.</li>
+</ul>
+</div>
+<div class="box def"><div class="box-title">Fonction de valeur d'action (slide 15)</div>
+La <b>valeur de l'action</b> $a$ dans l'état $s$, en suivant $\pi$ ensuite, est
+$$q_\pi(s,a) := \E_\pi[G_t\mid S_t = s,A_t = a] = \E_\pi\Big[\sum_{k=0}^\infty\gamma^kR_{t+k+1}\ \Big|\ S_t = s,A_t = a\Big].$$
+Elle permet à l'agent de <b>comparer les actions</b> dans un même état.
+</div>
+<div class="box thm"><div class="box-title">Proposition — $v_\pi$ est la moyenne des $q_\pi$ (slide 16)</div>
+$$v_\pi(s) = \sum_{a\in\mathcal A(s)}\pi(a\mid s)\,q_\pi(s,a).$$
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Espérance totale.</b> On conditionne en plus par la valeur de $A_t$ (une partition finie) :
+$$v_\pi(s) = \E_\pi[G_t\mid S_t = s] = \sum_{a\in\mathcal A(s)}\mathbb P_\pi\{A_t = a\mid S_t = s\}\,\E_\pi[G_t\mid S_t = s,A_t = a].$$</div>
+<div class="step"><b>② Les deux facteurs.</b> L'action est tirée selon la politique : $\mathbb P_\pi\{A_t = a\mid S_t = s\} = \pi(a\mid s)$. Le second facteur est $q_\pi(s,a)$ par définition.</div>
+<div class="qed">∎</div>
+</div></details>
+<p>La slide 22 demande comment calculer $q_{\pi}(s,a)$ à partir de $v_\pi$ et du modèle ; la slide 23 utilise la réponse. La voici :</p>
+<div class="box thm"><div class="box-title">Proposition — $q_\pi$ à partir de $v_\pi$ et du noyau <span class="hint">slide 23 · S&amp;B éq. 3.12</span></div>
+$$q_\pi(s,a) = \sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_\pi(s')\big] = r(s,a)+\gamma\sum_{s'}p(s'\mid s,a)\,v_\pi(s').$$
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① La récurrence du retour.</b> $G_t = R_{t+1}+\gamma G_{t+1}$ (§4), donc par linéarité $q_\pi(s,a) = \E_\pi[R_{t+1}\mid s,a]+\gamma\,\E_\pi[G_{t+1}\mid s,a]$ (on abrège $S_t = s,A_t = a$ en $s,a$).</div>
+<div class="step"><b>② Conditionner par l'issue du pas.</b> Espérance totale sur les valeurs de $(S_{t+1},R_{t+1})$, de loi $p(\cdot,\cdot\mid s,a)$ :
+$$\E_\pi[R_{t+1}+\gamma G_{t+1}\mid s,a] = \sum_{s',r}p(s',r\mid s,a)\Big(r+\gamma\,\E_\pi[G_{t+1}\mid S_t = s,A_t = a,S_{t+1} = s',R_{t+1} = r]\Big).$$</div>
+<div class="step"><b>③ Markov.</b> Sachant $S_{t+1} = s'$, la suite de la trajectoire ($A_{t+1},R_{t+2},S_{t+2},\dots$) a la même loi quel que soit le passé (proposition « loi d'une trajectoire », §3) et quel que soit le temps. Donc $\E_\pi[G_{t+1}\mid s,a,s',r] = \E_\pi[G_{t+1}\mid S_{t+1} = s'] = v_\pi(s')$.</div>
+<div class="step"><b>④ Seconde forme.</b> On sépare $r$ et $\gamma v_\pi(s')$ et on applique les formules de marginalisation du §3 : $\sum_{s',r}p(s',r\mid s,a)\,r = r(s,a)$ et $\sum_{s',r}p(s',r\mid s,a)\,v_\pi(s') = \sum_{s'}p(s'\mid s,a)\,v_\pi(s')$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box thm"><div class="box-title">Corollaire — équation de Bellman pour $v_\pi$ <span class="hint">hors slides · S&amp;B éq. 3.12 · sans doute au cours MDP II</span></div>
+En combinant les deux propositions :
+$$v_\pi(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_\pi(s')\big]\quad\text{pour tout }s.$$
+C'est un système <b>linéaire</b> de $|\mathcal S|$ équations à $|\mathcal S|$ inconnues. Avec $r_\pi(s) = \sum_a\pi(a\mid s)r(s,a)$ et $P_\pi(s,s') = \sum_a\pi(a\mid s)p(s'\mid s,a)$, il s'écrit $v_\pi = r_\pi+\gamma P_\pi v_\pi$, et pour $\gamma\lt1$ il a une unique solution $v_\pi = (I-\gamma P_\pi)^{-1}r_\pi$.
+</div>
+<details class="proof"><summary>Preuve de l'unicité</summary>
+<div class="proof-body">
+<div class="step"><b>① $P_\pi$ est stochastique.</b> Ses coefficients sont positifs et chaque ligne somme à 1. Donc pour tout vecteur $u$, $|(P_\pi u)(s)|\le\sum_{s'}P_\pi(s,s')|u(s')|\le\|u\|_\infty$, d'où $\|P_\pi u\|_\infty\le\|u\|_\infty$.</div>
+<div class="step"><b>② $I-\gamma P_\pi$ est inversible.</b> Si $(I-\gamma P_\pi)u = 0$, alors $u = \gamma P_\pi u$ et $\|u\|_\infty\le\gamma\|u\|_\infty$ ; avec $\gamma\lt1$, cela force $u = 0$. Le noyau est nul, la matrice (carrée) est inversible.</div>
+<div class="step"><b>③ Exemple.</b> Robot recycleur, $\pi_{sr}$ (search en high, recharge en low), $\gamma = 0{,}9$ : $v(\text{high}) = 2+0{,}9\,[0{,}8\,v(\text{high})+0{,}2\,v(\text{low})]$ et $v(\text{low}) = 0+0{,}9\,v(\text{high})$. En substituant : $v(\text{high}) = 2+0{,}882\,v(\text{high})$, donc $v(\text{high}) = 2/0{,}118\approx16{,}95$ et $v(\text{low})\approx15{,}25$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box def"><div class="box-title">Exemple : le gridworld <span class="hint">hors slides · S&amp;B ex. 3.8</span></div>
+Une grille 5×5 ; dans chaque case, quatre actions (↑, ↓, →, ←) déterministes. Sortir de la grille laisse sur place avec la récompense $-1$ ; les autres mouvements rapportent 0, sauf deux cases spéciales : depuis A, toute action mène en A' avec $+10$ ; depuis B, toute action mène en B' avec $+5$. Avec $\gamma = 0{,}9$ et la politique uniforme, on retrouve les valeurs du livre (fig. 3.5) : $v_\pi(\text{A})\approx8{,}8$ (moins que 10, car A' est au bord et l'agent y perd souvent des points) et $v_\pi(\text{B})\approx5{,}3$ (plus que 5, car B' est au centre).
+</div>
+<div data-scene="rl-vpi"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$v_\pi$</dt><dd><span class="ty">un vecteur de $\R^{|\mathcal S|}$</span>La « note » de la politique dans chaque état. Elle intègre tout le futur, pas seulement la prochaine récompense.</dd>
+<dt>$q_\pi$</dt><dd><span class="ty">un tableau $|\mathcal S|\times|\mathcal A|$</span>Ce qu'on gagnerait en dérogeant une fois à $\pi$. Comparer $q_\pi(s,a)$ à $v_\pi(s)$ dit si l'action $a$ fait mieux que la moyenne de $\pi$ en $s$.</dd>
+<dt>la récurrence</dt><dd><span class="ty">« un pas + la suite »</span>Toutes les relations du chapitre ont cette forme : récompense immédiate plus $\gamma$ fois la valeur de l'état d'arrivée, en moyenne.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Pourquoi $v_\pi(s)$ ne dépend-il pas de $t$ ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>La définition écrit $\E_\pi[G_t\mid S_t = s]$, avec un $t$. Mais la loi de $(A_t,R_{t+1},S_{t+1},A_{t+1},\dots)$ sachant $S_t = s$ est donnée par le produit $\pi(a_t\mid s)\,p(s_{t+1},r_{t+1}\mid s,a_t)\,\pi(a_{t+1}\mid s_{t+1})\cdots$ (§3), où ni $\pi$ ni $p$ ne dépendent du temps. C'est la même loi pour tout $t$, donc la même espérance. Cela ne serait plus vrai avec un horizon fini $T$ (il reste $T-t$ pas, qui dépend de $t$) ou avec une politique qui change avec le temps.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="optimal"><span class="num">6</span>Optimalité : politiques et valeurs optimales</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=19" target="_blank">Slides 18–22</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=89" target="_blank">S&amp;B §3.8 Optimal Value Functions</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Évaluer une politique donnée : $v_\pi$, $q_\pi$ (§5).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Que veut dire « la meilleure politique », alors qu'une politique a une valeur par état ? Existe-t-elle ? Comment la reconnaître ?</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>$v_*$, $q_*$, l'ordre entre politiques, le théorème d'optimalité ; la politique gloutonne ; $v_* = \max_aq_*$ (preuve).</div></div></div>
+
+<div class="box def"><div class="box-title">Pourquoi s'intéresser à l'optimalité ? (slide 18)</div>
+<ul>
+<li>Quand une politique optimale est trop dure à calculer, ses propriétés guident vers une solution approchée.</li>
+<li>Quand existe-t-elle ? Un MDP fini avec $0\le\gamma\lt1$ admet une politique optimale (le résultat s'étend à des MDP plus généraux sous des hypothèses supplémentaires).</li>
+<li>Comment la construire à partir des valeurs d'action optimales $q_*$ ? Comment calculer les valeurs optimales ?</li>
+</ul>
+</div>
+<div class="box def"><div class="box-title">Fonctions de valeur optimales (slide 19)</div>
+$$v_*(s) := \max_\pi v_\pi(s),\qquad q_*(s,a) := \max_\pi q_\pi(s,a).$$
+$v_*(s)$ est le plus grand retour espéré possible depuis l'état $s$ ; $q_*(s,a)$ le plus grand retour espéré après avoir pris l'action $a$ en $s$. Question de la slide : <b>une même politique atteint-elle $v_*(s)$ pour tous les états $s$ ?</b>
+</div>
+<div class="box def"><div class="box-title">Comparer des politiques (slide 20)</div>
+$\pi\ge\pi'$ si $v_\pi(s)\ge v_{\pi'}(s)$ <b>pour tout</b> $s$.
+</div>
+<div class="box thm"><div class="box-title">Théorème d'optimalité (slide 20, admis)</div>
+Pour un MDP fini avec $0\le\gamma\lt1$ :
+<ol>
+<li>il existe une politique optimale $\pi_*$, c'est-à-dire $\pi_*\ge\pi$ pour toute politique $\pi$ ;</li>
+<li>toutes les politiques optimales atteignent la fonction de valeur d'état optimale : $v_{\pi_*}(s) = v_*(s)$ pour tout $s$ ;</li>
+<li>toutes les politiques optimales atteignent la fonction de valeur d'action optimale : $q_{\pi_*}(s,a) = q_*(s,a)$ pour tout $(s,a)$.</li>
+</ol>
+Pour un MDP donné, $v_*$ et $q_*$ sont donc uniques (les politiques optimales, elles, peuvent être plusieurs). La preuve est laissée à un cours de RL dédié.
+</div>
+<div data-scene="rl-plane"></div>
+<div class="why">L'ordre $\ge$ n'est que <b>partiel</b> : avec les paramètres par défaut, $\pi_{ss}$ (toujours chercher) vaut $(13{,}4;\ 9{,}8)$ et $\pi_{ww}$ (toujours attendre) vaut $(10;\ 10)$. La première est meilleure en high, la seconde en low : aucune n'est $\ge$ l'autre. Le point 1 du théorème est donc fort : une politique est meilleure que <b>toutes</b> les autres dans <b>tous</b> les états à la fois. Ici, c'est $\pi_{sr}$ (chercher en high, recharger en low).</div>
+
+<div class="box def"><div class="box-title">Politique optimale à partir de $q_*$ (slide 21)</div>
+La politique <b>gloutonne</b> vis-à-vis de $q_*$ :
+$$\pi_*(s)\in\argmax_{a\in\mathcal A(s)}q_*(s,a).$$
+En cas d'égalité, on choisit n'importe laquelle des actions à égalité, pour cet état.
+<ul>
+<li>Un MDP fini avec $0\le\gamma\lt1$ admet une politique optimale <b>déterministe</b>.</li>
+<li>La politique gloutonne ci-dessus est optimale : connaître $q_*$ permet de construire une politique optimale.</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Propriété — relation entre les valeurs optimales (slide 22)</div>
+$$v_*(s) = \max_{a\in\mathcal A(s)}q_{\pi_*}(s,a) = \max_{a\in\mathcal A(s)}q_*(s,a).$$
+</div>
+<details class="proof"><summary>Preuve (slide 22) et « pourquoi la dernière égalité tient-elle ? »</summary>
+<div class="proof-body">
+<div class="step"><b>① La chaîne de la slide.</b> Avec $\pi_*$ optimale :
+$$v_*(s) = v_{\pi_*}(s) = \sum_{a\in\mathcal A(s)}\pi_*(a\mid s)\,q_{\pi_*}(s,a) = \max_{a\in\mathcal A(s)}q_{\pi_*}(s,a).$$
+La première égalité est le point 2 du théorème, la deuxième la proposition du §5.</div>
+<div class="step"><b>② La dernière égalité, pour la politique gloutonne.</b> Prenons pour $\pi_*$ la politique gloutonne déterministe de la slide 21 (elle est optimale). Elle met toute sa masse sur une action $a^\star\in\argmax_aq_*(s,a)$, donc la somme se réduit à un terme : $\sum_a\pi_*(a\mid s)q_{\pi_*}(s,a) = q_{\pi_*}(s,a^\star) = q_*(s,a^\star) = \max_aq_*(s,a) = \max_aq_{\pi_*}(s,a)$, en utilisant $q_{\pi_*} = q_*$ (point 3).</div>
+<div class="step"><b>③ Pour n'importe quelle politique optimale</b> <span class="hint">hors slides</span>. « $\le$ » : une moyenne pondérée est toujours au plus le maximum, $\sum_a\pi_*(a\mid s)q_{\pi_*}(s,a)\le\max_aq_{\pi_*}(s,a)$. « $\ge$ » : supposons une action $a'$ avec $q_{\pi_*}(s,a')>v_{\pi_*}(s)$. Considérons l'agent qui joue $a'$ en $s$, puis suit $\pi_*$. Son retour espéré depuis $s$ est $q_{\pi_*}(s,a')>v_{\pi_*}(s) = v_*(s)$, ce qui contredit la définition de $v_*$ comme maximum. (Cet agent n'utilise pas une politique stationnaire ; le théorème d'amélioration de la politique, au prochain cours, montre qu'on peut faire aussi bien avec une politique stationnaire.) Donc $\max_aq_{\pi_*}(s,a)\le v_*(s)$, et l'égalité tient. Conséquence : une politique optimale ne met de masse que sur des actions qui atteignent le maximum.</div>
+<div class="qed">∎</div>
+</div></details>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$v_*$</dt><dd><span class="ty">le meilleur possible, état par état</span>Défini par un maximum sur toutes les politiques, séparément pour chaque état ; le théorème dit qu'une seule politique les atteint tous.</dd>
+<dt>$q_*$</dt><dd><span class="ty">ce qu'il faut pour agir</span>Avec $q_*$, choisir une action optimale demande seulement un $\argmax$ sur les actions, sans connaître le modèle $p$.</dd>
+<dt>$\pi_*$</dt><dd><span class="ty">pas forcément unique</span>Plusieurs actions peuvent être à égalité. Mais $v_*$ et $q_*$ sont uniques.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Une même politique atteint-elle $v_*(s)$ pour tous les états ? (slide 19)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Pour un MDP fini avec $\gamma\lt1$, <b>oui</b> : c'est le point 1 du théorème, et une politique déterministe suffit. Ce n'est pas évident, car $v_*(s) = \max_\pi v_\pi(s)$ est un maximum calculé séparément pour chaque état, et les politiques ne sont pas toutes comparables (scène ci-dessus : $\pi_{ss}$ et $\pi_{ww}$). L'intuition : bien agir en $s$ ne demande jamais de mal agir ailleurs, parce que la valeur d'un état ne dépend que des choix faits dans les états qu'on visitera ensuite. On peut donc combiner les meilleurs choix de chaque état. La politique gloutonne vis-à-vis de $q_*$ réalise cette combinaison.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="bellman"><span class="num">7</span>L'équation d'optimalité de Bellman</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=24" target="_blank">Slide 23</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=90" target="_blank">S&amp;B §3.8 éq. 3.17–3.18</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=92" target="_blank">S&amp;B ex. 3.11–3.12</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>$v_* = \max_aq_*$, et $q_\pi$ s'exprime avec $v_\pi$ et le noyau (§5–6).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Une équation qui ne fasse intervenir que $v_*$ et le modèle, pour pouvoir le calculer.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>L'équation d'optimalité de Bellman (preuve) ; l'exemple du robot ; vers l'itération de la valeur et de la politique.</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=sJIFUTITfBc" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/sJIFUTITfBc/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">Steve Brunton</span><span class="vid-t" style="display:block">Model Based Reinforcement Learning: Policy Iteration, Value Iteration, and Dynamic Programming</span><span class="vid-why" style="display:block">L'équation de Bellman, puis les deux algorithmes du prochain cours.</span></span></a><a class="vid" href="https://www.youtube.com/watch?v=lfHX2hHRMVQ" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/lfHX2hHRMVQ/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">David Silver (UCL / DeepMind)</span><span class="vid-t" style="display:block">RL Course — Lecture 2: Markov Decision Process</span><span class="vid-why" style="display:block">Seconde moitié : équations d'optimalité de Bellman et diagrammes de sauvegarde (<i>backup diagrams</i>).</span></span></a></div></div>
+
+<div class="box thm"><div class="box-title">Équation d'optimalité de Bellman pour $v_*$ (slide 23)</div>
+$$v_*(s) = \max_{a\in\mathcal A(s)}q_*(s,a) = \max_{a\in\mathcal A(s)}\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_*(s')\big].$$
+<ul>
+<li>Elle relie $v_*(s)$ aux récompenses immédiates et aux valeurs optimales des états suivants.</li>
+<li>Une fois $v_*$ trouvé, on calcule $q_*$ et on choisit une action gloutonne dans chaque état.</li>
+<li>Comment résoudre pour $v_*$ quand le modèle est connu ? <b>Itération de la valeur</b> et <b>itération de la politique</b> (prochain cours).</li>
+</ul>
+</div>
+<details class="proof"><summary>Preuve (slide 23)</summary>
+<div class="proof-body">
+<div class="step"><b>① La première égalité.</b> C'est la propriété du §6.</div>
+<div class="step"><b>② $q_*$ avec $v_*$.</b> Pour une politique optimale $\pi_*$, on conditionne par l'état suivant et la récompense après l'action $a$ (proposition « $q_\pi$ à partir de $v_\pi$ », §5, appliquée à $\pi = \pi_*$) :
+$$q_*(s,a) = q_{\pi_*}(s,a) = \sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_{\pi_*}(s')\big] = \sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_*(s')\big].$$
+Les égalités extrêmes utilisent les points 3 et 2 du théorème.</div>
+<div class="step"><b>③ On substitue</b> ② dans ①.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box thm"><div class="box-title">Corollaire — Bellman pour $q_*$ <span class="hint">hors slides · S&amp;B éq. 3.18</span></div>
+En remplaçant $v_*(s')$ par $\max_{a'}q_*(s',a')$ dans ② :
+$$q_*(s,a) = \sum_{s',r}p(s',r\mid s,a)\Big[r+\gamma\max_{a'\in\mathcal A(s')}q_*(s',a')\Big].$$
+C'est l'équation que le Q-learning (cours TD) cherchera à résoudre sans connaître $p$.
+</div>
+<div class="box def"><div class="box-title">Exemple : les équations du robot recycleur <span class="hint">hors slides · S&amp;B ex. 3.11</span></div>
+On écrit l'équation pour chaque état, avec une ligne par action possible :
+$$\begin{aligned}
+v_*(\text{h}) &= \max\Big\{\underbrace{r_{\text s}+\gamma\big[\alpha\,v_*(\text h)+(1-\alpha)\,v_*(\text l)\big]}_{\text{search}},\ \ \underbrace{r_{\text w}+\gamma\,v_*(\text h)}_{\text{wait}}\Big\},\\
+v_*(\text{l}) &= \max\Big\{\underbrace{\beta r_{\text s}-3(1-\beta)+\gamma\big[(1-\beta)\,v_*(\text h)+\beta\,v_*(\text l)\big]}_{\text{search}},\ \ \underbrace{r_{\text w}+\gamma\,v_*(\text l)}_{\text{wait}},\ \ \underbrace{\gamma\,v_*(\text h)}_{\text{recharge}}\Big\}.
+\end{aligned}$$
+Avec $\alpha = 0{,}8$, $\beta = 0{,}4$, $r_{\text s} = 2$, $r_{\text w} = 1$, $\gamma = 0{,}9$, la solution est $v_*\approx(16{,}95;\ 15{,}25)$. Vérification en low : search $= -1+0{,}9\,(0{,}6\times16{,}95+0{,}4\times15{,}25)\approx13{,}64$, wait $= 1+0{,}9\times15{,}25\approx14{,}73$, recharge $= 0{,}9\times16{,}95\approx15{,}25$ : le maximum est recharge, et il égale bien $v_*(\text l)$. C'est la valeur de $\pi_{sr}$ calculée au §5.
+</div>
+<div data-scene="rl-opt"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>l'équation</dt><dd><span class="ty">$|\mathcal S|$ équations, $|\mathcal S|$ inconnues</span>Non linéaires à cause du $\max$ : on ne peut pas simplement inverser une matrice comme pour $v_\pi$.</dd>
+<dt>$\max_a$ dehors, moyenne dedans</dt><dd><span class="ty">contrôle vs hasard</span>L'agent choisit l'action (d'où le max) mais subit l'issue $(s',r)$ (d'où la moyenne sous $p$).</dd>
+<dt>le modèle $p$</dt><dd><span class="ty">supposé connu ici</span>Les algorithmes du prochain cours (planification, programmation dynamique) l'utilisent. Monte Carlo et TD apprendront sans le connaître.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Pourquoi le max est-il à l'extérieur de la somme, et pas à l'intérieur ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Parce que l'agent choisit son action <b>avant</b> de connaître l'issue. Écrire $\sum_{s',r}\max_a(\cdots)$ reviendrait à choisir l'action après avoir vu l'état suivant tiré par l'environnement, ce qui est impossible. On choisit $a$ pour maximiser la <b>moyenne</b> sur les issues. On a toujours $\max_a\E[\cdot]\le\E[\max_a\cdot]$ : la seconde quantité serait la valeur d'un agent qui verrait l'avenir.</p></div></details></div>
+<div class="box q"><div class="box-title">Comment cette relation aide-t-elle à trouver une politique optimale ? (slide 22)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Elle transforme un problème de recherche sur toutes les politiques (il y en a $\prod_s|\mathcal A(s)|$ déterministes, souvent beaucoup trop) en un problème de résolution d'équation sur un vecteur de taille $|\mathcal S|$. On résout l'équation pour $v_*$, on en déduit $q_*(s,a) = \sum_{s',r}p(s',r\mid s,a)[r+\gamma v_*(s')]$, puis on agit de façon gloutonne. Pour résoudre l'équation, l'itération de la valeur applique le membre de droite en boucle, $v_{k+1} = \max_a\sum p\,[r+\gamma v_k]$ : l'erreur est multipliée par au plus $\gamma$ à chaque tour (aperçu dans la dernière scène). L'itération de la politique alterne évaluation exacte de $v_\pi$ (le système linéaire du §5) et amélioration gloutonne. Ce sont les deux algorithmes du prochain cours.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="summary"><span class="num">8</span>Résumé &amp; questions des slides</h2>
+<div class="sources"><a class="src slides" href="../Slides/12-rl-prob.pdf#page=25" target="_blank">Slide 24</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=94" target="_blank">S&amp;B §3.10 Summary</a></div>
+<div class="box thm"><div class="box-title">Tout le chapitre en une chaîne</div>
+$$\underbrace{(\mathcal S,\mathcal A,\mathcal R,p,d_0)}_{\text{§2–3}}\ \to\ \underbrace{\pi(a\mid s),\ G_t = R_{t+1}+\gamma G_{t+1}}_{\text{§4}}\ \to\ \underbrace{v_\pi = \textstyle\sum_a\pi\,q_\pi,\ \ q_\pi = \sum p\,[r+\gamma v_\pi]}_{\text{§5}}$$
+$$\to\ \underbrace{v_* = \max_\pi v_\pi,\ \exists\,\pi_*\ \text{pour tous les états},\ \pi_*(s)\in\argmax_aq_*(s,a)}_{\text{§6}}\ \to\ \underbrace{v_*(s) = \max_a\textstyle\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_*(s')]}_{\text{§7}}$$
+</div>
+<div class="box def"><div class="box-title">Les quatre fonctions de valeur</div>
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th></th><th>définition</th><th>relation avec l'autre</th><th>récurrence</th></tr></thead>
+<tbody>
+<tr><td>$v_\pi(s)$</td><td>$\E_\pi[G_t\mid S_t = s]$</td><td>$\sum_a\pi(a\mid s)\,q_\pi(s,a)$</td><td>$\sum_a\pi(a\mid s)\sum_{s',r}p\,[r+\gamma v_\pi(s')]$ (linéaire)</td></tr>
+<tr><td>$q_\pi(s,a)$</td><td>$\E_\pi[G_t\mid S_t = s,A_t = a]$</td><td>$\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$</td><td>$\sum_{s',r}p\,[r+\gamma\sum_{a'}\pi(a'\mid s')q_\pi(s',a')]$</td></tr>
+<tr><td>$v_*(s)$</td><td>$\max_\pi v_\pi(s)$</td><td>$\max_aq_*(s,a)$</td><td>$\max_a\sum_{s',r}p\,[r+\gamma v_*(s')]$ (non linéaire)</td></tr>
+<tr><td>$q_*(s,a)$</td><td>$\max_\pi q_\pi(s,a)$</td><td>$\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_*(s')]$</td><td>$\sum_{s',r}p\,[r+\gamma\max_{a'}q_*(s',a')]$</td></tr>
+</tbody></table></div>
+</div>
+<div class="box def"><div class="box-title">Résumé (slide 24)</div>
+<ul>
+<li>Un MDP modélise l'interaction d'un agent avec son environnement.</li>
+<li>Le but est de trouver une politique qui maximise la récompense cumulée espérée.</li>
+<li>Un MDP fini avec $0\le\gamma\lt1$ a une politique optimale.</li>
+<li>La fonction de valeur optimale vérifie l'équation d'optimalité de Bellman.</li>
+<li>Ensuite, on utilisera cette équation pour calculer les valeurs et les politiques optimales.</li>
+</ul>
+</div>
+<div class="box q"><div class="box-title">Étant donné $q_*$, comment construire une politique optimale ? (slide 20)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>En agissant de façon gloutonne : dans chaque état, choisir une action de $\argmax_{a\in\mathcal A(s)}q_*(s,a)$, en départageant les égalités par n'importe quelle règle (slide 21). La politique obtenue est déterministe et optimale. On n'a besoin ni du modèle $p$, ni de regarder plus loin qu'un pas : $q_*$ contient déjà toute l'information sur le futur. Avec seulement $v_*$, il faudrait d'abord calculer $q_*(s,a) = \sum_{s',r}p(s',r\mid s,a)[r+\gamma v_*(s')]$, donc connaître $p$.</p></div></details></div>
+<div class="box q"><div class="box-title">Comment $v_*(s)$ est-il relié à la valeur de l'action gloutonne ? (slide 21)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Il lui est égal : $v_*(s) = q_*(s,\pi_*(s)) = \max_aq_*(s,a)$ (slide 22, preuve au §6). Partir de $s$ en jouant optimalement, c'est jouer d'abord la meilleure action, puis continuer optimalement.</p></div></details></div>
+<div class="box q"><div class="box-title">Comment calculer $q_{\pi_*}(s,a)$ à partir de $v_{\pi_*}$ et du modèle ? (slide 22)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>En regardant un pas en avant : $q_{\pi_*}(s,a) = \sum_{s',r}p(s',r\mid s,a)[r+\gamma\,v_{\pi_*}(s')]$, la récompense immédiate plus $\gamma$ fois la valeur de l'état d'arrivée, en moyenne sous le noyau. C'est la proposition du §5 appliquée à $\pi_*$ ; elle vaut pour toute politique.</p></div></details></div>
+<div class="box q"><div class="box-title">Que faire si le modèle $p$ n'est pas connu ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>C'est le cas le plus courant en RL, et le sujet des cours suivants. On ne peut plus calculer $\sum_{s',r}p(s',r\mid s,a)[\cdots]$, mais on peut l'<b>estimer</b> par des moyennes sur des transitions observées, comme dans les simulations de ce chapitre (le noyau du §3, les retours du §5). Les méthodes de <b>Monte Carlo</b> moyennent des retours complets $G_t$ ; les méthodes de <b>différences temporelles</b> (TD, Q-learning) utilisent un pas observé $R_{t+1}+\gamma\,v(S_{t+1})$ à la place de l'espérance. L'<b>optimisation de la politique</b> paramètre directement $\pi$ et suit le gradient du retour espéré.</p></div></details></div>
+<hr>
+<p class="c-dim" style="font-size:13px">Pour s'entraîner : <a href="exercises.html">exercices à trous</a> (filtre « 10 · RL : MDP »).</p>
+
+</div></main>
+</div>
+
+<script src="lib/katex/katex.min.js"></script>
+<script src="lib/katex/contrib/auto-render.min.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="js/core/math.js"></script>
+<script src="js/core/plot2d.js"></script>
+<script src="js/core/scene3d.js"></script>
+<script src="js/core/ui.js"></script>
+<script src="js/rl/r0-common.js"></script>
+<script src="js/rl/r1-mdp.js"></script>
+<script src="js/rl/r2-return.js"></script>
+<script src="js/rl/r3-values.js"></script>
+<script>ML.page.boot();</script>
+</body>
+</html>

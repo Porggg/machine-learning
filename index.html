@@ -21,6 +21,7 @@
     <a href="vae.html">7 · VAE</a>
     <a href="transformers.html">8 · Transformers</a>
     <a href="kmeans.html">9 · k-means &amp; EM</a>
+    <a href="rl-mdp.html">10 · RL : MDP</a>
     <a href="exercises.html">Entraînement</a>
     <a class="local-only" href="homework.html">Devoirs</a>
   </nav>
@@ -110,12 +111,20 @@
       <p>Objectif du k-means, algorithme de Lloyd (monotonie, arrêt en temps fini), k-means++, quantification de couleurs, soft k-means (Lagrange), mélanges de gaussiennes et distance de Mahalanobis, borne de Jensen, étapes E et M démontrées, effondrement des covariances, k-means comme limite $\sigma^2\to0$. <b>10 scènes.</b></p>
     </div>
   </a>
+  <a class="card" href="rl-mdp.html">
+    <canvas data-thumb="rl"></canvas>
+    <div class="card-body">
+      <div class="meta">Cours 21 · 17/11 · Sutton &amp; Barto ch. 3</div>
+      <h3>10 · RL : la formulation MDP</h3>
+      <p>Boucle agent–environnement, MDP fini et propriété de Markov, noyau $p(s',r\mid s,a)$ et récompenses espérées (preuves), politique, retour actualisé (récurrence, borne $R_{\max}/(1-\gamma)$), $v_\pi$ et $q_\pi$, théorème d'optimalité, politique gloutonne, équation d'optimalité de Bellman (preuve). Robot recycleur et gridworld. <b>6 scènes.</b></p>
+    </div>
+  </a>
   <a class="card" href="exercises.html">
     <canvas data-thumb="quiz"></canvas>
     <div class="card-body">
       <div class="meta">Définitions · dérivations · calculs</div>
       <h3>Entraînement (textes à trous)</h3>
-      <p>201 exercices en anglais (ou en français), présentés comme un sujet d'examen (énoncé, preuve à trous, cases numérotées) : démonstrations du cours, définitions, questions sur les devoirs HW1–HW10, calculs à valeurs aléatoires. Réponses libres en LaTeX ou texte, corrigés détaillés, progression enregistrée.</p>
+      <p>219 exercices en anglais (ou en français), présentés comme un sujet d'examen (énoncé, preuve à trous, cases numérotées) : démonstrations du cours, définitions, questions sur les devoirs HW1–HW10, calculs à valeurs aléatoires. Réponses libres en LaTeX ou texte, corrigés détaillés, progression enregistrée.</p>
     </div>
   </a>
   <a class="card local-only" href="homework.html">
@@ -167,8 +176,8 @@
     ['18', '11/5', 'Density Estimation — Transformers I', '', [['DL ch. 12', DL + 373]], 'todo', 'transformers.html'],
     ['19', '11/10', 'Density Estimation — Transformers II', 'HW11 : transformer for generation', [['DL §12.3', DL + 398]], 'todo', 'transformers.html'],
     ['20', '11/12', 'Exam 2 — k-means, EM, VAE, Transformers (pas de PCA)', '', [], 'exam'],
-    ['21', '11/17', 'RL — MDP I', '', [['RL ch. 3', RL]], 'todo'],
-    ['22', '11/19', 'RL — MDP II', 'HW12', [], 'todo'],
+    ['21', '11/17', 'RL — MDP I', '', [['S&B ch. 3', RL + '#page=67']], 'todo', 'rl-mdp.html'],
+    ['22', '11/19', 'RL — MDP II', 'HW12', [['S&B ch. 3', RL + '#page=67']], 'todo'],
     ['23', '11/24', 'RL — PI/VI', 'HW13 : value iteration', [['RL ch. 4', RL]], 'todo'],
     ['24', '11/26', 'RL — MC', 'HW14', [['RL ch. 5', RL]], 'todo'],
     ['25', '12/1', 'RL — TD', 'HW15', [['RL ch. 6', RL]], 'todo'],
@@ -256,6 +265,17 @@
       p.heatmapRGB((x, y) => M.hexToRgb(col[near(x, y)]).map(v => v * 0.2), { res: 6 });
       X.forEach(([x, y]) => p.point(x, y, { color: col[near(x, y)], r: 3 }));
       mu.forEach((m, k) => p.point(m[0], m[1], { shape: 'cross', color: '#fff', r: 7, width: 3 }));
+    },
+    rl: (p, t) => {
+      // gridworld : valeurs optimales v_* (S&B fig. 3.8) ; un agent monte vers A, puis est téléporté en A'
+      const V = [[22.0, 24.4, 22.0, 19.4, 17.5], [19.8, 22.0, 19.8, 17.8, 16.0], [17.8, 19.8, 17.8, 16.0, 14.4], [16.0, 17.8, 16.0, 14.4, 13.0], [14.4, 16.0, 14.4, 13.0, 11.7]];
+      const s = 0.74, x0 = -3.35, y0 = 1.85, cx = c => x0 + (c + 0.5) * s, cy = r => y0 - (r + 0.5) * s;
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) p.rect(x0 + c * s, y0 - (r + 1) * s, x0 + (c + 1) * s, y0 - r * s, { color: '#000', width: 1.5, fill: M.ramp(0.1 + 0.75 * (V[r][c] - 11) / 14), fillAlpha: 0.6 });
+      for (let r = 1; r < 5; r++) p.arrow(cx(1), cy(r) - 0.22, cx(1), cy(r) + 0.22, { color: '#fff', width: 1.5, head: 6, alpha: 0.6 });
+      const k = (t * 1.3) % 5, row = Math.max(0, 4 - k);
+      p.point(cx(1), cy(row), { color: C.yellow, r: 6, glow: true });
+      p.tex('rl1', 0.6, 0.6, 'v_* = \\max_a q_*', { color: '#ddd', anchor: 'left', size: 15 });
+      p.tex('rl2', 0.6, -0.5, '\\pi_* = \\argmax_a q_*', { color: C.yellow, anchor: 'left', size: 15 });
     },
     hw: (p, t) => {
       const w = [0.1, 11.8, -33.5, 21.9]; // cubique proche de sin 2πx sur [0,1], remis à l'échelle
