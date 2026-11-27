@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL : itération de la politique et de la valeur — Cours interactif ML</title>
+<link rel="stylesheet" href="lib/katex/katex.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="pi">∇</span>ML · POSTECH</a>
+  <nav>
+    <a href="index.html">Accueil</a>
+    <a href="linear-regression.html">1 · Régression linéaire</a>
+    <a href="logistic-regression.html">2 · Régression logistique</a>
+    <a href="svm.html">3 · SVM</a>
+    <a href="model-selection.html">4 · Sélection de modèle</a>
+    <a href="neural-networks.html">5 · Réseaux de neurones</a>
+    <a href="online-learning.html">6 · Apprentissage en ligne</a>
+    <a href="vae.html">7 · VAE</a>
+    <a href="transformers.html">8 · Transformers</a>
+    <a href="kmeans.html">9 · k-means &amp; EM</a>
+    <a href="rl-mdp.html">10 · RL : MDP</a>
+    <a href="rl-dp.html" class="active">11 · RL : PI / VI</a>
+    <a href="rl-mc.html">12 · RL : Monte Carlo</a>
+    <a href="exercises.html">Entraînement</a>
+    <a class="local-only" href="homework.html">Devoirs</a>
+  </nav>
+</header>
+
+<div class="layout">
+<aside class="sidebar">
+  <h4>Sommaire</h4>
+  <div class="toc"></div>
+  <div class="legend">
+    <h4>Sources</h4>
+    <div><span class="src slides">Slides</span> au programme (slides du cours)</div>
+    <div><span class="src book">S&amp;B</span> manuel de référence (lien → page)</div>
+    <div><span class="src extra">Hors slides</span> complément, pas dans les slides</div>
+  </div>
+</aside>
+
+<main class="content"><div class="content-inner">
+
+<h1>Itération de la politique et itération de la valeur<span class="sub">Policy Iteration and Value Iteration — évaluation · théorème d'amélioration · itération de la politique · itération de la valeur · programmation dynamique · slides du 19/11</span></h1>
+<div class="sources">
+  <a class="src slides" href="../Slides/13-pivi.pdf" target="_blank">Slides 13-pivi (19 slides)</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=103" target="_blank">S&amp;B ch. 4 Dynamic Programming p.89</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=104" target="_blank">S&amp;B §4.1 Policy Evaluation</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=108" target="_blank">S&amp;B §4.2 Policy Improvement</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=110" target="_blank">S&amp;B §4.3 Policy Iteration</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=112" target="_blank">S&amp;B §4.4 Value Iteration</a>
+  <a class="src hw local-only" href="homework.html#hw11">HW11 (Bellman)</a>
+</div>
+
+<div class="box warn"><div class="box-title">Où se situe ce cours</div>
+Deuxième cours de RL, après la <a href="rl-mdp.html">formulation MDP</a> (chapitre 10) et avant les <a href="rl-mc.html">méthodes de Monte Carlo</a> (chapitre 12). Les numéros de slides de cette page sont ceux imprimés en bas des slides (« n / 19 ») ; ici, ils coïncident avec les pages du PDF. <b>Examen 3 le 22/12.</b> Le <a class="local-only" href="homework.html#hw11">HW11</a> (équations de Bellman sur une petite machine) s'appuie sur ce chapitre et le précédent.
+</div>
+
+<p>Le chapitre 10 a posé le problème : un MDP fini, une politique $\pi$, ses valeurs $v_\pi$ et $q_\pi$, et la caractérisation de l'optimum par l'équation d'optimalité de Bellman. Il restait à <b>calculer</b> une politique optimale. Ce cours suppose le modèle $p(s',r\mid s,a)$ <b>connu</b> et donne deux algorithmes, tous deux fondés sur une idée simple : transformer une équation de Bellman en <b>règle de mise à jour</b> et l'appliquer en boucle. L'<b>itération de la politique</b> alterne évaluation complète et amélioration gloutonne ; l'<b>itération de la valeur</b> fusionne les deux en un seul balayage. Ces méthodes s'appellent la <b>programmation dynamique</b> (DP). Au début de chaque section, un encadré <span class="c-teal"><b>Où on en est</b></span> fait le point.</p>
+
+<h2 id="roadmap">Feuille de route</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=2" target="_blank">Slide 2 (plan)</a><a class="src slides" href="../Slides/13-pivi.pdf#page=5" target="_blank">Slide 5 (vue d'ensemble)</a></div>
+<div class="flow">
+<a class="st" href="#intro"><b>① Le cadre · §1</b>$p$ connu, MDP fini<i>planifier, pas encore apprendre</i></a><div class="ar">→</div>
+<a class="st" href="#eval"><b>② Évaluer · §2</b>$v_{k+1} = T_\pi v_k$<i>$v_k\to v_\pi$</i></a><div class="ar">→</div>
+<a class="st" href="#improve"><b>③ Améliorer · §3</b>$\pi'(s) = \argmax_aq_\pi(s,a)$<i>$v_{\pi'}\ge v_\pi$</i></a><div class="ar">→</div>
+<a class="st" href="#pi"><b>④ Alterner · §4</b>$\pi_0\to v_{\pi_0}\to\pi_1\to\cdots$<i>itération de la politique</i></a><div class="ar">→</div>
+<a class="st" href="#vi"><b>⑤ Fusionner · §5</b>$v_{k+1} = T_*v_k$<i>itération de la valeur</i></a><div class="ar">→</div>
+<a class="st goal" href="#compare"><b>⑥ Bilan · §6</b>PI, VI, GPI<i>vers Monte Carlo</i></a>
+</div>
+
+<h3 id="roadmap-why">Le raisonnement, maillon par maillon</h3>
+<ol class="plan">
+<li><span class="n">①</span><b>Fixer le cadre.</b> MDP fini et dynamique $p$ connue. <span class="why">Hypothèses fortes, mais ces algorithmes sont la base théorique de tout le RL : les méthodes suivantes (Monte Carlo, TD) en sont des versions approchées, sans modèle.</span></li>
+<li><span class="n">②</span><b>Évaluer une politique donnée.</b> L'équation de Bellman pour $v_\pi$ est un système linéaire ; plutôt que de l'inverser, on l'applique en boucle. <span class="why">L'opérateur $T_\pi$ est une contraction de facteur $\gamma$ : les itérés convergent vers l'unique point fixe $v_\pi$, quel que soit le départ.</span></li>
+<li><span class="n">③</span><b>Améliorer une politique.</b> Si une action fait mieux que $\pi$ pendant un pas (puis $\pi$), la suivre dans tous les états améliore la valeur partout. <span class="why">C'est le théorème d'amélioration (preuve de la slide 10). La politique gloutonne vis-à-vis de $q_\pi$ en vérifie l'hypothèse, et elle est strictement meilleure tant que $\pi$ n'est pas optimale.</span></li>
+<li><span class="n">④</span><b>Alterner les deux.</b> Évaluer, améliorer, recommencer, jusqu'à ce que la politique ne change plus. <span class="why">Il y a un nombre fini de politiques déterministes et chaque étape en donne une strictement meilleure : l'algorithme s'arrête, sur une politique optimale.</span></li>
+<li><span class="n">⑤</span><b>Ne pas attendre la convergence de l'évaluation.</b> Un seul balayage, sous la politique gloutonne du moment : c'est appliquer l'équation d'<b>optimalité</b> comme mise à jour. <span class="why">$T_*$ est aussi une contraction : $v_k\to v_*$ géométriquement, et un critère d'arrêt donne une erreur garantie.</span></li>
+<li><span class="n">⑥</span><b>Prendre du recul.</b> Les deux algorithmes sont des cas de l'<b>itération généralisée de la politique</b> (GPI). <span class="why">Il reste deux hypothèses gênantes (modèle connu, balayer tous les états) : Monte Carlo lèvera la première au prochain cours.</span></li>
+</ol>
+
+<div class="box intu"><div class="box-title">À la fin du chapitre, tu dois savoir…</div>
+<ul>
+<li>dire ce que suppose la programmation dynamique et pourquoi ces algorithmes restent importants ;</li>
+<li>écrire l'évaluation itérative de la politique, sa version sur place, son critère d'arrêt, et <b>démontrer</b> qu'elle converge vers $v_\pi$ (contraction) ;</li>
+<li>énoncer et <b>démontrer</b> le théorème d'amélioration de la politique (cas déterministe), et <b>démontrer</b> que la politique gloutonne en vérifie l'hypothèse ;</li>
+<li><b>démontrer</b> que l'amélioration gloutonne est stricte tant que $\pi$ n'est pas optimale, et que l'itération de la politique s'arrête en un nombre fini d'itérations ;</li>
+<li>écrire l'itération de la valeur, expliquer en quoi elle combine amélioration et évaluation tronquée, <b>démontrer</b> sa convergence et la borne d'arrêt $\frac{\gamma}{1-\gamma}\Delta$ ;</li>
+<li>dérouler les deux algorithmes à la main sur un petit MDP (comme au HW11) et comparer leurs coûts.</li>
+</ul></div>
+
+<h2 id="notations">Notations du chapitre</h2>
+<p>Celles du <a href="rl-mdp.html#notations">chapitre 10</a>, plus celles des algorithmes. En RL, les <b>majuscules</b> $V$, $Q$ désignent souvent des <b>estimations</b> (des tableaux qu'on met à jour), et les minuscules $v_\pi$, $q_\pi$, $v_*$ les vraies fonctions de valeur.</p>
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th>Symbole</th><th>Se lit / signifie</th><th>Nature</th><th>Où</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="4">Rappels (chapitre 10)</td></tr>
+<tr><td>$p(s',r\mid s,a)$</td><td>dynamique (noyau) du MDP, <b>supposée connue</b> ici</td><td>loi sur $\mathcal S\times\mathcal R$</td><td class="where">partout</td></tr>
+<tr><td>$v_\pi$, $q_\pi$ ; $v_*$, $q_*$</td><td>valeurs d'une politique ; valeurs optimales</td><td>fonctions</td><td class="where">partout</td></tr>
+<tr><td>$\pi(a\mid s)$ ; $\pi(s)$</td><td>politique stochastique ; action d'une politique déterministe</td><td>loi ; action</td><td class="where">partout</td></tr>
+<tr class="grp"><td colspan="4">Algorithmes</td></tr>
+<tr><td>$v_k$, $V$</td><td>estimation de la valeur après $k$ balayages ; le tableau mis à jour dans l'algorithme</td><td>$\R^{|\mathcal S|}$</td><td class="where">§2 →</td></tr>
+<tr><td>balayage (<i>sweep</i>)</td><td>une mise à jour de $V(s)$ pour <b>chaque</b> état $s$</td><td>une itération</td><td class="where">§2 →</td></tr>
+<tr><td>$\Delta$, $\theta$</td><td>plus grand changement pendant un balayage ; seuil d'arrêt ($\Delta\lt\theta$)</td><td>réels $>0$</td><td class="where">§2 →</td></tr>
+<tr><td>$\mathcal S^+$</td><td>$\mathcal S$ plus l'état terminal (tâches épisodiques), de valeur 0</td><td>ensemble</td><td class="where">§5</td></tr>
+<tr><td>$\pi'$</td><td>la politique candidate (améliorée)</td><td>politique</td><td class="where">§3 →</td></tr>
+<tr><td><i>policy-stable</i></td><td>vrai si aucune action n'a changé pendant l'amélioration</td><td>booléen</td><td class="where">§4</td></tr>
+<tr class="grp"><td colspan="4">Opérateurs <span class="hint">hors slides, pour les preuves</span></td></tr>
+<tr><td>$T_\pi v$</td><td>$(T_\pi v)(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma v(s')]$</td><td>$\R^{|\mathcal S|}\to\R^{|\mathcal S|}$</td><td class="where">§2</td></tr>
+<tr><td>$T_*v$</td><td>$(T_*v)(s) = \max_a\sum_{s',r}p(s',r\mid s,a)[r+\gamma v(s')]$</td><td>$\R^{|\mathcal S|}\to\R^{|\mathcal S|}$</td><td class="where">§5</td></tr>
+<tr><td>$\|u\|_\infty$</td><td>$\max_s|u(s)|$ : la plus grande erreur sur les états</td><td>norme</td><td class="where">§2 →</td></tr>
+</tbody></table></div>
+
+<div class="box warn"><div class="box-title">Pièges de notation</div>
+<ol>
+<li><b>$v_k$ n'est pas $v_{\pi_k}$.</b> Dans l'évaluation, $v_k$ n'est qu'une approximation de $v_\pi$ ; dans l'itération de la valeur, $v_k$ n'est en général la valeur d'<b>aucune</b> politique.</li>
+<li><b>Deux indices différents.</b> Dans l'itération de la politique, $k$ compte les politiques $\pi_0,\pi_1,\dots$ (slide 12) ; dans l'évaluation et l'itération de la valeur, $k$ compte les balayages. Chaque évaluation de $\pi_k$ contient elle-même plusieurs balayages.</li>
+<li><b>Moyenne ou maximum.</b> L'évaluation moyenne sous $\pi$ (équation de Bellman pour $v_\pi$, linéaire) ; l'itération de la valeur prend le max (équation d'optimalité, non linéaire). C'est la seule différence entre les deux mises à jour.</li>
+<li><b>$\Delta\lt\theta$ ne veut pas dire « erreur $\lt\theta$ ».</b> $\Delta$ mesure le dernier changement ; l'erreur vraie peut être plus grande d'un facteur $\frac{\gamma}{1-\gamma}$ (§5) : 9 fois plus pour $\gamma = 0{,}9$.</li>
+<li><b>Sur place ou deux tableaux.</b> L'algorithme des slides met $V(s)$ à jour sur place : les états traités ensuite voient déjà la nouvelle valeur. Les preuves ci-dessous sont écrites pour la version à deux tableaux ($v_{k+1} = Tv_k$) ; la version sur place converge aussi, souvent plus vite.</li>
+<li><b>Le théorème d'amélioration exige l'hypothèse dans tous les états.</b> Améliorer en un seul état $s$ suffit (on garde $\pi$ ailleurs), mais une action pire en un seul état peut dégrader plusieurs états (scène du §3).</li>
+<li><b>$\argmax$ peut avoir plusieurs éléments.</b> Si l'on change d'action entre deux actions à égalité, le test <i>policy-stable</i> ne devient jamais vrai : il faut un départage cohérent (garder l'ancienne action si elle est parmi les meilleures).</li>
+<li><b>$\gamma = 1$</b> n'est permis que dans une tâche épisodique dont les politiques terminent (exemple 4×4) ; avec une politique qui tourne en rond, les valeurs divergent.</li>
+</ol></div>
+
+<div class="box intu"><div class="box-title">Mode d'emploi des scènes</div>
+<ul>
+<li>Trois grilles reviennent : le <b>4×4 épisodique</b> de S&amp;B (ex. 4.1 : −1 par pas, deux coins terminaux, $\gamma = 1$), le <b>5×5</b> du chapitre 10 (cases A et B, $\gamma = 0{,}9$) et un <b>6×6 glissant</b> (but +10, trous −10, murs ; l'action réussit avec probabilité 0,85).</li>
+<li>Les lecteurs <b>▶ / Pas +1</b> avancent d'un balayage (ou d'une phase) ; les courbes d'erreur sont en échelle logarithmique : une décroissance géométrique y devient une droite.</li>
+<li>Dans les grilles, clique sur une case pour voir sa mise à jour en détail ; <b>◉ Affichage</b> (en haut à droite) masque ou affiche les éléments.</li>
+</ul></div>
+
+<!-- ===================================================================== -->
+<h2 id="intro"><span class="num">1</span>Le cadre : planifier avec un modèle connu</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=3" target="_blank">Slide 3</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=103" target="_blank">S&amp;B ch. 4 (introduction)</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>MDP, politiques, $v_\pi$, $q_\pi$, $v_*$, $q_*$ ; l'équation d'optimalité de Bellman ; une politique gloutonne vis-à-vis de $q_*$ est optimale (chapitre 10).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un moyen de <b>calculer</b> $v_*$ (ou $q_*$), donc une politique optimale.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>La question du cours et ses hypothèses.</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=Nd1-UUMVfz4" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/Nd1-UUMVfz4/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">David Silver (UCL / DeepMind)</span><span class="vid-t" style="display:block">RL Course — Lecture 3: Planning by Dynamic Programming</span><span class="vid-why" style="display:block">Tout le chapitre : évaluation itérative, amélioration, itération de la politique et de la valeur, avec l'argument de contraction.</span></span></a><a class="vid" href="https://www.youtube.com/watch?v=_j6pvGEchWU" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/_j6pvGEchWU/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">Mutual Information</span><span class="vid-t" style="display:block">Bellman Equations, Dynamic Programming, Generalized Policy Iteration</span><span class="vid-why" style="display:block">Une vue d'ensemble très visuelle, jusqu'à la GPI (§6).</span></span></a></div></div>
+
+<div class="box def"><div class="box-title">Question principale (slide 3)</div>
+<b>Comment trouver une politique optimale ?</b>
+<ul>
+<li>On suppose un <b>modèle parfait</b> de l'environnement : la dynamique $p(s',r\mid s,a)$ est connue.</li>
+<li>Malgré cette limite, ces algorithmes sont théoriquement importants.</li>
+<li>On suppose un <b>MDP fini</b>. Pour des états et des actions continus, on peut approcher la solution en <b>quantifiant</b> (discrétisant) les espaces d'états et d'actions.</li>
+</ul>
+</div>
+<p>Avec un modèle connu, aucune interaction n'est nécessaire : on peut tout calculer « dans sa tête ». On parle de <b>planification</b> plutôt que d'apprentissage. Le nom de <b>programmation dynamique</b> (Bellman, années 1950) désigne ces méthodes qui découpent un problème de décision en sous-problèmes (« un pas, puis la suite ») et réutilisent leurs solutions, stockées dans le tableau $V$.</p>
+<div class="box def"><div class="box-title">Les deux opérateurs de Bellman <span class="hint">hors slides · une notation pour les preuves</span></div>
+Pour un vecteur $v\in\R^{|\mathcal S|}$ (une valeur par état ; 0 pour un état terminal), on note
+$$(T_\pi v)(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma v(s')\big],\qquad (T_*v)(s) = \max_a\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma v(s')\big].$$
+Les équations du chapitre 10 s'écrivent alors simplement : $v_\pi = T_\pi v_\pi$ (Bellman pour $v_\pi$) et $v_* = T_*v_*$ (Bellman d'optimalité). Les deux algorithmes du cours sont $v_{k+1} = T_\pi v_k$ (évaluation) et $v_{k+1} = T_*v_k$ (itération de la valeur).
+</div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>le modèle $p$</dt><dd><span class="ty">connu ici</span>Il permet de calculer exactement les espérances $\sum_{s',r}p(s',r\mid s,a)[\cdots]$. Sans lui (chapitre 12), on les estimera par des moyennes d'échantillons.</dd>
+<dt>le tableau $V$</dt><dd><span class="ty">$|\mathcal S|$ nombres</span>Toute la mémoire de l'algorithme. Chaque mise à jour d'une case utilise les cases voisines (celles qu'on peut atteindre en un pas) : on « propage » l'information.</dd>
+<dt>$T_\pi$, $T_*$</dt><dd><span class="ty">« un pas + la suite »</span>Prendre une estimation de la suite et en déduire une meilleure estimation du présent. Leur point fixe est la vraie valeur.</dd>
+</dl></details>
+
+<!-- ===================================================================== -->
+<h2 id="eval"><span class="num">2</span>Évaluation de la politique</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=6" target="_blank">Slides 6–7</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=104" target="_blank">S&amp;B §4.1 Policy Evaluation</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=106" target="_blank">S&amp;B ex. 4.1 (grille 4×4)</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>L'équation de Bellman pour $v_\pi$ (chapitre 10, §5) : un système linéaire, de solution unique pour $\gamma\lt1$.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un moyen pratique de la résoudre quand $|\mathcal S|$ est grand.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>Méthode directe contre méthode itérative ; l'évaluation itérative et sa convergence (preuve par contraction) ; l'exemple 4×4 de S&amp;B.</div></div></div>
+
+<div class="box def"><div class="box-title">But de l'évaluation (slide 6)</div>
+Calculer la fonction de valeur $v_\pi$ d'une politique $\pi$ quelconque, pour un MDP <b>fini</b> dont la dynamique $p$ est <b>connue</b>. On utilise l'équation de Bellman pour $v_\pi$ (<i>Bellman expectation equation</i>) :
+$$v_\pi(s) = \sum_a\pi(a\mid s)\underbrace{\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_\pi(s')\big]}_{=\,q_\pi(s,a)}.$$
+<ul>
+<li>La somme intérieure moyenne $r+\gamma v_\pi(s')$ sachant $(s,a)$ : elle donne $q_\pi(s,a)$.</li>
+<li>On moyenne ensuite $q_\pi(s,a)$ sous $\pi(a\mid s)$, alors que l'équation d'optimalité utilise $\max_aq_*(s,a)$. Pourquoi ? (question en fin de section.)</li>
+<li>Connus : $\pi$ et $p$. Inconnu : $v_\pi$. C'est un système de $|\mathcal S|$ équations linéaires à $|\mathcal S|$ inconnues, une valeur $v_\pi(s)$ par état.</li>
+<li>Les méthodes <b>directes</b> (élimination de Gauss) donnent la solution exacte mais coûtent $O(|\mathcal S|^3)$ ; les méthodes <b>itératives</b> donnent une solution approchée, et sont pratiques.</li>
+</ul>
+</div>
+<div class="box def"><div class="box-title">Évaluation itérative de la politique (slide 7)</div>
+Étant donnée une politique $\pi$, on part d'un $v_0$ quelconque (0 en un état terminal) et on applique
+$$v_{k+1}(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_k(s')\big]\qquad\text{pour tout }s,$$
+c'est-à-dire $v_{k+1} = T_\pi v_k$. Pour un MDP fini, une politique fixée et $0\le\gamma\lt1$ :
+<ul>
+<li><b>Existence et unicité</b> : l'équation de Bellman pour $v_\pi$ a une unique solution, $v_\pi$.</li>
+<li><b>Convergence</b> : quel que soit $v_0$, la suite $v_k$ converge vers $v_\pi$.</li>
+</ul>
+(D'autres conditions suffisent aussi, par exemple $\gamma = 1$ dans une tâche épisodique où $\pi$ termine presque sûrement.)
+</div>
+<div class="box thm"><div class="box-title">Lemme — $T_\pi$ est une contraction <span class="hint">hors slides · la preuve des deux points de la slide 7</span></div>
+Pour tous $u,v\in\R^{|\mathcal S|}$ : $\|T_\pi u-T_\pi v\|_\infty\le\gamma\,\|u-v\|_\infty$. Par conséquent :
+$$\|v_k-v_\pi\|_\infty\le\gamma^k\,\|v_0-v_\pi\|_\infty\ \xrightarrow[k\to\infty]{}\ 0.$$
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Les récompenses s'annulent.</b> Dans $(T_\pi u)(s)-(T_\pi v)(s)$, les termes $\sum\pi\,p\,r$ sont les mêmes et disparaissent :
+$$(T_\pi u)(s)-(T_\pi v)(s) = \gamma\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\,\big[u(s')-v(s')\big].$$</div>
+<div class="step"><b>② Une moyenne est au plus le max.</b> Les poids $\pi(a\mid s)\,p(s',r\mid s,a)$ sont positifs et somment à 1 (sur $a$, $s'$, $r$). Donc
+$$|(T_\pi u)(s)-(T_\pi v)(s)|\le\gamma\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\,|u(s')-v(s')|\le\gamma\,\|u-v\|_\infty.$$
+On prend le max sur $s$ : c'est la contraction.</div>
+<div class="step"><b>③ Unicité.</b> Si $u = T_\pi u$ et $v = T_\pi v$, alors $\|u-v\|_\infty = \|T_\pi u-T_\pi v\|_\infty\le\gamma\|u-v\|_\infty$, donc $(1-\gamma)\|u-v\|_\infty\le0$ et $u = v$ (car $\gamma\lt1$).</div>
+<div class="step"><b>④ Existence.</b> $v_\pi$, défini comme espérance du retour, vérifie l'équation de Bellman (chapitre 10, §5) : c'est un point fixe, donc <b>le</b> point fixe.</div>
+<div class="step"><b>⑤ Convergence.</b> $\|v_{k}-v_\pi\|_\infty = \|T_\pi v_{k-1}-T_\pi v_\pi\|_\infty\le\gamma\|v_{k-1}-v_\pi\|_\infty$, et par récurrence $\le\gamma^k\|v_0-v_\pi\|_\infty$. L'erreur décroît <b>géométriquement</b> : une droite de pente $\log_{10}\gamma$ en échelle log.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box def"><div class="box-title">En pratique : le balayage sur place et l'arrêt <span class="hint">algorithme de la slide 13, étape 2</span></div>
+<ul>
+<li><b>Boucle :</b> $\Delta\leftarrow0$ ; pour chaque $s\in\mathcal S$ : $v\leftarrow V(s)$, $V(s)\leftarrow\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma V(s')]$, $\Delta\leftarrow\max(\Delta,|v-V(s)|)$.</li>
+<li><b>jusqu'à</b> $\Delta\lt\theta$ ($\theta$ : un petit nombre positif qui fixe la précision).</li>
+</ul>
+Un seul tableau $V$ : les nouvelles valeurs servent dès qu'elles sont calculées (méthode de Gauss–Seidel). La convergence vers $v_\pi$ reste vraie et elle est souvent plus rapide.
+</div>
+<div class="box def"><div class="box-title">Exemple : la grille 4×4 de S&amp;B <span class="hint">hors slides · S&amp;B ex. 4.1</span></div>
+14 cases non terminales et deux coins terminaux ; quatre actions déterministes (sortir de la grille laisse sur place) ; récompense $-1$ à chaque pas ; $\gamma = 1$. Pour la politique uniforme ($\frac14$ par direction), $v_\pi(s)$ est l'<b>opposé du nombre moyen de pas</b> avant d'atteindre un coin.
+<ul>
+<li>$k = 1$ : $v_1(s) = -1$ partout (un pas coûte $-1$, et $v_0 = 0$).</li>
+<li>$k = 2$, pour la case voisine du coin en haut à gauche : $v_2 = \frac14[(-1+0)+3\times(-1-1)] = -1{,}75$ (vers le coin : $-1$ puis la valeur 0 du terminal ; les trois autres directions : $-1$ puis $v_1 = -1$).</li>
+<li>À la limite : $v_\pi$ va de $-14$ (près des coins) à $-22$ (coins opposés). Et la politique gloutonne vis-à-vis de $v_k$ est déjà <b>optimale dès $k = 3$</b>.</li>
+</ul>
+</div>
+<div data-scene="dp-eval"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$v_k$</dt><dd><span class="ty">approximation de $v_\pi$</span>$v_k(s)$ est exactement la valeur de $\pi$ sur un horizon de $k$ pas, en partant de $v_0$ pour la suite. Avec $v_0 = 0$ : la récompense espérée cumulée des $k$ premiers pas.</dd>
+<dt>$\Delta$</dt><dd><span class="ty">ce que l'algorithme peut mesurer</span>On ne connaît pas $v_\pi$, donc pas l'erreur ; on connaît le dernier changement. Les deux décroissent au même rythme $\gamma^k$.</dd>
+<dt>le coût</dt><dd><span class="ty">par balayage</span>Pour chaque état, une somme sur les actions et les issues : $O(|\mathcal S|^2|\mathcal A|)$ au pire, beaucoup moins si chaque action ne mène qu'à quelques états (grilles).</dd>
+</dl></details>
+<div class="box q"><div class="box-title">On moyenne $q_\pi(s,a)$ sous $\pi(a\mid s)$, alors que l'équation d'optimalité prend $\max_aq_*(s,a)$. Pourquoi ? (slide 6)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Parce que les deux équations ne répondent pas à la même question. L'équation de Bellman pour $v_\pi$ décrit ce qui se passe quand l'agent suit une politique <b>imposée</b> : en $s$, il tire son action selon $\pi(\cdot\mid s)$, donc la valeur est la <b>moyenne</b> des valeurs d'action, pondérée par $\pi$ (espérance totale). L'équation d'optimalité décrit le <b>meilleur</b> agent possible : il choisit en $s$ l'action qui maximise la suite, d'où le max. Les deux coïncident quand $\pi$ met toute sa masse sur des actions qui atteignent le max (politique gloutonne vis-à-vis de sa propre valeur), c'est-à-dire quand $\pi$ est optimale. Conséquence pratique : avec la moyenne, l'équation est <b>linéaire</b> en $v_\pi$ (on pourrait inverser une matrice) ; avec le max, elle ne l'est plus.</p></div></details></div>
+<div class="box q"><div class="box-title">Pourquoi itérer plutôt que résoudre le système linéaire ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>L'élimination de Gauss coûte $O(|\mathcal S|^3)$ opérations et $O(|\mathcal S|^2)$ mémoire : impossible pour des millions d'états. Un balayage ne coûte qu'une passe sur les transitions possibles, et il suffit en général de quelques dizaines de balayages pour une bonne précision (l'erreur est divisée par $1/\gamma$ à chaque fois). Surtout, dans l'itération de la politique, on n'a pas besoin de $v_\pi$ exact : une approximation suffit pour améliorer la politique, et on peut repartir de l'estimation précédente (§4). Cette souplesse mène directement à l'itération de la valeur (§5).</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="improve"><span class="num">3</span>Amélioration de la politique</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=8" target="_blank">Slides 8–11</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=108" target="_blank">S&amp;B §4.2 Policy Improvement éq. 4.7–4.9</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>On sait calculer $v_\pi$ (§2), donc aussi $q_\pi(s,a) = \sum_{s',r}p\,[r+\gamma v_\pi(s')]$.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Savoir si $\pi$ est assez bonne, et sinon, en construire une meilleure.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>Le théorème d'amélioration (preuve de la slide 10) ; la politique gloutonne ; amélioration stricte sauf à l'optimum (preuve).</div></div></div>
+
+<div class="box def"><div class="box-title">But de l'amélioration (slide 8)</div>
+À partir de $v_\pi$, trouver une politique meilleure que $\pi$. Hypothèses : MDP <b>fini</b>, dynamique $p$ <b>connue</b>, politique <b>déterministe</b>. Question clé : <b>une politique donnée est-elle assez bonne ?</b>
+</div>
+<div class="box def"><div class="box-title">Le sens de l'hypothèse (slide 9)</div>
+<ul>
+<li>Pour une politique déterministe, on abuse de la notation : $\pi(s) = \argmax_a\pi(a\mid s)$, l'unique action choisie en $s$.</li>
+<li>L'équation de Bellman pour $v_\pi$ devient, puisque $\pi(a\mid s)$ vaut 1 pour $a = \pi(s)$ et 0 sinon :
+$$v_\pi(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma v_\pi(s')\big] = \sum_{s',r}p(s',r\mid s,\pi(s))\big[r+\gamma v_\pi(s')\big] = q_\pi(s,\pi(s)).$$</li>
+<li>Avec $v_\pi$, on évalue une action candidate $a$ en $s$ en la jouant <b>une fois</b>, puis en suivant $\pi$ : $q_\pi(s,a) = \sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$.</li>
+<li>Pour $a = \pi'(s)$, $q_\pi(s,a)\ge v_\pi(s)$ signifie que passer à $\pi'$ <b>pendant un pas</b> conserve ou améliore le retour espéré. Si c'est vrai dans tous les états, $\pi'$ est au moins aussi bonne que $\pi$ depuis tout état de départ.</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Théorème d'amélioration de la politique (cas déterministe, slide 9)</div>
+Soient $\pi$ et $\pi'$ deux politiques déterministes telles que
+$$q_\pi(s,\pi'(s))\ge v_\pi(s)\qquad\text{pour tout }s\in\mathcal S.$$
+Alors $\pi'$ est meilleure que $\pi$ : $v_{\pi'}(s)\ge v_\pi(s)$ pour tout $s\in\mathcal S$. <span class="hint">De plus (hors slides), si l'inégalité de l'hypothèse est stricte en un état $s$, alors $v_{\pi'}(s)>v_\pi(s)$.</span>
+</div>
+<details class="proof"><summary>Preuve (slide 10, détaillée)</summary>
+<div class="proof-body">
+<div class="step"><b>① Un pas avec $\pi'$.</b> Par l'hypothèse puis la définition de $q_\pi$ (on joue $\pi'(s)$ au premier pas, la suite est résumée par $v_\pi$) :
+$$v_\pi(s)\le q_\pi(s,\pi'(s)) = \E\big[R_{t+1}+\gamma v_\pi(S_{t+1})\ \big|\ S_t = s,A_t = \pi'(s)\big] = \E_{\pi'}\big[R_{t+1}+\gamma v_\pi(S_{t+1})\ \big|\ S_t = s\big].$$
+La dernière égalité dit seulement que, sous $\pi'$, l'action en $s$ est $\pi'(s)$ ; l'expression ne dépend que du premier pas.</div>
+<div class="step"><b>② On recommence dans l'état suivant.</b> L'hypothèse vaut en <b>tout</b> état, en particulier en $S_{t+1}$ : $v_\pi(S_{t+1})\le q_\pi(S_{t+1},\pi'(S_{t+1})) = \E_{\pi'}[R_{t+2}+\gamma v_\pi(S_{t+2})\mid S_{t+1}]$. L'espérance conserve les inégalités, et par la propriété de Markov et l'espérance totale (tour) :
+$$v_\pi(s)\le\E_{\pi'}\Big[R_{t+1}+\gamma\,\E_{\pi'}\big[R_{t+2}+\gamma v_\pi(S_{t+2})\mid S_{t+1}\big]\ \Big|\ S_t = s\Big] = \E_{\pi'}\big[R_{t+1}+\gamma R_{t+2}+\gamma^2v_\pi(S_{t+2})\ \big|\ S_t = s\big].$$</div>
+<div class="step"><b>③ $n$ pas.</b> Par récurrence (même argument à chaque état visité) :
+$$v_\pi(s)\le\E_{\pi'}\Big[\sum_{t=0}^{n-1}\gamma^tR_{t+1}+\gamma^nv_\pi(S_n)\ \Big|\ S_0 = s\Big]\qquad\text{pour tout }n.$$</div>
+<div class="step"><b>④ $n\to\infty$.</b> Le terme $\gamma^nv_\pi(S_n)$ s'annule : $v_\pi$ est bornée ($|v_\pi|\le R_{\max}/(1-\gamma)$) et $\gamma\lt1$, donc $|\E[\gamma^nv_\pi(S_n)]|\le\gamma^nR_{\max}/(1-\gamma)\to0$. La somme partielle converge vers $G_0$, avec $|\sum_{t\lt n}\gamma^tR_{t+1}|\le R_{\max}/(1-\gamma)$, et son espérance converge vers $\E_{\pi'}[G_0\mid S_0 = s] = v_{\pi'}(s)$ (convergence dominée). On obtient $v_\pi(s)\le v_{\pi'}(s)$.</div>
+<div class="step"><b>⑤ Version stricte</b> <span class="hint">hors slides</span>. Si $q_\pi(s,\pi'(s))>v_\pi(s)$ en un état $s$, la première inégalité de ① est stricte, et les suivantes restent des $\le$ : on obtient $v_\pi(s)\lt v_{\pi'}(s)$.</div>
+<div class="qed">∎</div>
+</div></details>
+<p>La slide 10 se termine par la question : <b>comment construire une meilleure politique ?</b> En choisissant, dans chaque état, l'action qui maximise $q_\pi$ :</p>
+<div class="box def"><div class="box-title">Politique gloutonne pour l'amélioration (slide 11)</div>
+$$\pi'(s) := \argmax_aq_\pi(s,a) = \argmax_a\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_\pi(s')\big].$$
+<ul>
+<li>Elle prend l'action qui semble la meilleure à court terme, après <b>un pas</b> d'anticipation, sur la base de $v_\pi$.</li>
+<li>Par construction, elle vérifie l'hypothèse du théorème, donc elle est meilleure que $\pi$ :
+$$q_\pi(s,\pi'(s)) = \max_aq_\pi(s,a)\ \ge\ q_\pi(s,\pi(s)) = v_\pi(s).$$</li>
+<li>L'amélioration gloutonne donne une politique <b>strictement</b> meilleure, sauf si $\pi$ est déjà optimale.</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Proposition — l'amélioration est stricte sauf à l'optimum (slide 11)</div>
+Si $\pi'$ est gloutonne vis-à-vis de $v_\pi$ et $v_{\pi'} = v_\pi$, alors $v_\pi = v_*$ : $\pi$ et $\pi'$ sont optimales. Autrement dit, si $\pi$ n'est pas optimale, $v_{\pi'}(s)\ge v_\pi(s)$ partout, avec inégalité stricte en au moins un état.
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① $v_{\pi'}$ vérifie l'équation d'optimalité.</b> $\pi'$ est déterministe, donc (slide 9) $v_{\pi'}(s) = q_{\pi'}(s,\pi'(s)) = \sum_{s',r}p(s',r\mid s,\pi'(s))[r+\gamma v_{\pi'}(s')]$. Avec $v_{\pi'} = v_\pi$ et la définition de $\pi'$ :
+$$v_{\pi'}(s) = \sum_{s',r}p(s',r\mid s,\pi'(s))\big[r+\gamma v_\pi(s')\big] = \max_a\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma v_\pi(s')\big] = \max_a\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma v_{\pi'}(s')\big].$$</div>
+<div class="step"><b>② Unicité.</b> L'équation d'optimalité $v = T_*v$ a une seule solution (§5 : $T_*$ est une contraction), et c'est $v_*$. Donc $v_{\pi'} = v_\pi = v_*$.</div>
+<div class="step"><b>③ La contraposée.</b> Si $\pi$ n'est pas optimale, $v_{\pi'}\ne v_\pi$ ; comme $v_{\pi'}\ge v_\pi$ (théorème), l'inégalité est stricte quelque part.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="dp-improve"></div>
+<div class="box thm"><div class="box-title">Généralisation aux politiques stochastiques <span class="hint">hors slides · S&amp;B §4.2 · servira au chapitre 12</span></div>
+La même preuve marche mot pour mot si l'on remplace $q_\pi(s,\pi'(s))$ par la moyenne sous $\pi'$ : si $\sum_a\pi'(a\mid s)\,q_\pi(s,a)\ge v_\pi(s)$ pour tout $s$, alors $v_{\pi'}\ge v_\pi$. C'est cette version qu'on utilisera pour les politiques $\varepsilon$-gloutonnes de Monte Carlo.
+</div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$q_\pi(s,a)-v_\pi(s)$</dt><dd><span class="ty">l'avantage de $a$</span>Combien on gagne à dévier une fois vers $a$, puis à revenir à $\pi$. Positif : $a$ fait mieux que la moyenne de $\pi$ en $s$.</dd>
+<dt>« un pas d'anticipation »</dt><dd><span class="ty">ce que fait la politique gloutonne</span>Elle ne voit pas plus loin qu'un pas ; tout le futur est résumé par $v_\pi$. C'est le théorème qui transforme ce gain local en un gain global.</dd>
+<dt>$\pi'$</dt><dd><span class="ty">déterministe</span>En cas d'égalité dans l'$\argmax$, n'importe quel choix convient pour le théorème ; pour l'arrêt de l'algorithme (§4), il faut un choix cohérent.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Pourquoi un gain sur un seul pas suffit-il à garantir un gain sur toute la trajectoire ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Parce que l'hypothèse est vraie <b>dans tous les états</b>, et qu'on peut donc l'appliquer à chaque pas. Le premier pas avec $\pi'$ rapporte au moins $v_\pi(s)$ si l'on revient ensuite à $\pi$. Mais au lieu de revenir à $\pi$ dans l'état suivant, on joue encore $\pi'$, ce qui rapporte au moins autant, et ainsi de suite. À chaque étape, on remplace « suivre $\pi$ à partir d'ici » par « jouer $\pi'$ une fois de plus, puis $\pi$ » sans rien perdre ; à la limite, on suit $\pi'$ partout. La scène le montre aussi dans l'autre sens : imposer une action <b>pire</b> dans une seule case fait perdre de la valeur à cette case et à toutes celles qui y mènent.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="pi"><span class="num">4</span>Itération de la politique</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=5" target="_blank">Slide 5</a><a class="src slides" href="../Slides/13-pivi.pdf#page=12" target="_blank">Slides 12–14</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=110" target="_blank">S&amp;B §4.3 Policy Iteration</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Évaluer $\pi$ (§2) ; en déduire une politique meilleure (§3), strictement meilleure sauf à l'optimum.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un algorithme complet, et la preuve qu'il s'arrête sur une politique optimale.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>L'algorithme de la slide 13, son arrêt en temps fini (preuve), ses limites.</div></div></div>
+
+<div class="box def"><div class="box-title">Vue d'ensemble (slide 5)</div>
+<ol>
+<li>Comment trouver une politique optimale ? En trouvant la fonction de valeur optimale.</li>
+<li>Comment trouver la fonction de valeur optimale ? En alternant <b>évaluation</b> (E) et <b>amélioration</b> (I) : c'est l'itération de la politique,
+$$\pi_0\xrightarrow{E}v_{\pi_0}\xrightarrow{I}\pi_1\xrightarrow{E}v_{\pi_1}\cdots\xrightarrow{I}\pi_*\xrightarrow{E}v_{\pi_*}.$$</li>
+<li>(E) : comment calculer $v_\pi$ ? En utilisant l'équation de Bellman pour $v_\pi$ comme règle de mise à jour ; on sait que $v_k\to v_\pi$ quand $k\to\infty$ (§2).</li>
+<li>(I) : comment améliorer $\pi$ ? Avec le théorème d'amélioration : $v_{\pi'}(s)\ge v_\pi(s)$ pour tout $s$ si $q_\pi(s,\pi'(s))\ge v_\pi(s)$ (§3).</li>
+</ol>
+</div>
+<div class="box def"><div class="box-title">Itération de la politique, avec évaluation itérative (slide 13)</div>
+<ol>
+<li><b>Initialisation.</b> $V(s)\in\R$ et $\pi(s)\in\mathcal A(s)$ arbitraires pour tout $s\in\mathcal S$ ; $V(\text{terminal}) = 0$.</li>
+<li><b>Évaluation de la politique.</b> Boucle : $\Delta\leftarrow0$ ; pour chaque $s\in\mathcal S$ :
+<ul><li>$v\leftarrow V(s)$ ;</li>
+<li>$V(s)\leftarrow\sum_{s',r}p(s',r\mid s,\pi(s))\,[r+\gamma V(s')]$ ;</li>
+<li>$\Delta\leftarrow\max(\Delta,|v-V(s)|)$ ;</li></ul>
+jusqu'à $\Delta\lt\theta$.</li>
+<li><b>Amélioration de la politique.</b> <i>policy-stable</i> $\leftarrow$ vrai ; pour chaque $s\in\mathcal S$ :
+<ul><li><i>old-action</i> $\leftarrow\pi(s)$ ;</li>
+<li>$\pi(s)\leftarrow\argmax_a\sum_{s',r}p(s',r\mid s,a)\,[r+\gamma V(s')]$ ;</li>
+<li>si <i>old-action</i> $\ne\pi(s)$, alors <i>policy-stable</i> $\leftarrow$ faux.</li></ul>
+Si <i>policy-stable</i>, s'arrêter et renvoyer $V\approx v_*$ et $\pi\approx\pi_*$ ; sinon, retourner en 2.</li>
+</ol>
+</div>
+<div class="box thm"><div class="box-title">Proposition — arrêt en un nombre fini d'itérations (slide 12)</div>
+Un MDP fini n'a qu'un nombre fini de politiques déterministes ($\prod_s|\mathcal A(s)|$). Avec une évaluation exacte et un départage cohérent des égalités, l'itération de la politique s'arrête après un nombre fini d'itérations, sur une politique optimale.
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① La suite des valeurs est croissante.</b> Par le §3, $v_{\pi_{k+1}}\ge v_{\pi_k}$ dans tous les états.</div>
+<div class="step"><b>② Pas de retour en arrière.</b> Tant que $\pi_k$ n'est pas optimale, l'inégalité est stricte dans au moins un état (proposition du §3). Une politique déjà visitée ne peut donc pas revenir : sa valeur serait à la fois égale à une valeur passée et strictement plus grande.</div>
+<div class="step"><b>③ Finitude.</b> Les $\pi_k$ sont toutes différentes et en nombre fini : l'algorithme ne peut pas changer de politique indéfiniment.</div>
+<div class="step"><b>④ À l'arrêt.</b> Si aucune action ne change, $\pi$ est gloutonne vis-à-vis de sa propre valeur : $v_\pi(s) = q_\pi(s,\pi(s)) = \max_aq_\pi(s,a)$, donc $v_\pi = T_*v_\pi$, et $v_\pi = v_*$ par unicité. <b>Départage</b> : s'il y a égalité dans l'$\argmax$ et que l'on change d'action quand même, <i>policy-stable</i> peut ne jamais devenir vrai (on oscille entre politiques équivalentes, S&amp;B ex. 4.4) ; il suffit de garder l'ancienne action quand elle fait partie des meilleures.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="dp-pi"></div>
+<div class="box def"><div class="box-title">Bilan et limites (slide 14)</div>
+<ul>
+<li>L'itération de la politique alterne évaluation et amélioration pour trouver une politique optimale.</li>
+<li>Hypothèses : (1) MDP fini, (2) dynamique $p$ connue.</li>
+<li>L'évaluation peut coûter cher (beaucoup de balayages à chaque fois). <b>Peut-on s'en passer ?</b> Oui : l'itération de la valeur.</li>
+</ul>
+</div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\pi_k$</dt><dd><span class="ty">déterministe</span>Une action par état. En pratique, très peu d'itérations suffisent (souvent moins de 10), même quand il y a des milliards de politiques.</dd>
+<dt>l'évaluation tronquée</dt><dd><span class="ty">$\Delta\lt\theta$</span>On n'obtient qu'une approximation de $v_{\pi_k}$ ; repartir du $V$ précédent la rend de plus en plus courte au fil des itérations.</dd>
+<dt><i>policy-stable</i></dt><dd><span class="ty">le test d'arrêt</span>Il porte sur la politique, pas sur les valeurs : on s'arrête dès que les actions ne bougent plus.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Faut-il vraiment évaluer $\pi_k$ jusqu'à la convergence ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Non. Dans la grille 4×4, la politique gloutonne vis-à-vis de $v_3$ est déjà optimale, alors que $v_k$ n'a pas convergé avant des dizaines de balayages (scène du §2). Améliorer demande seulement que l'$\argmax$ soit le bon, pas que les valeurs soient exactes. On peut donc arrêter l'évaluation après $m$ balayages (itération de la politique « modifiée ») : $m = \infty$ donne l'itération de la politique, et $m = 1$ donne exactement l'itération de la valeur. Toutes ces variantes convergent vers $v_*$.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="vi"><span class="num">5</span>Itération de la valeur</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=16" target="_blank">Slides 16–18</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=112" target="_blank">S&amp;B §4.4 Value Iteration</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=114" target="_blank">S&amp;B ex. 4.3 (le parieur)</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>L'itération de la politique trouve $\pi_*$ en un nombre fini d'itérations, mais chaque évaluation coûte beaucoup de balayages (§4).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un algorithme qui n'attend pas la convergence de l'évaluation.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>La mise à jour d'optimalité ; l'algorithme de la slide 18 ; convergence et critère d'arrêt (preuves) ; qualité de la politique extraite ; le parieur.</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=sJIFUTITfBc" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/sJIFUTITfBc/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">Steve Brunton</span><span class="vid-t" style="display:block">Model Based Reinforcement Learning: Policy Iteration, Value Iteration, and Dynamic Programming</span><span class="vid-why" style="display:block">Les deux algorithmes côte à côte, avec leurs différences.</span></span></a></div></div>
+
+<div class="box def"><div class="box-title">Intuition (slide 16)</div>
+<ol>
+<li>Dans l'évaluation, il faut attendre que la valeur converge. Est-ce nécessaire ?</li>
+<li>Empiriquement, il s'avère que non.</li>
+<li>À chaque itération, on choisit une politique gloutonne vis-à-vis de $v_k$ et on fait <b>un seul</b> balayage d'évaluation sous cette politique.</li>
+<li>Autrement dit, on utilise l'équation d'<b>optimalité</b> de Bellman comme règle de mise à jour :
+$$v_{k+1}(s) = \max_a\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,v_k(s')\big].$$
+Cela combine l'amélioration de la politique et une évaluation tronquée (à un balayage).</li>
+<li>On a toujours $v_k\to v_*$ quand $k\to\infty$ ; la convergence est garantie pour un MDP fini avec $0\le\gamma\lt1$.</li>
+</ol>
+</div>
+<p>Pourquoi le max réalise-t-il « amélioration + un balayage » ? Si $\pi_k$ est gloutonne vis-à-vis de $v_k$, alors pour chaque $s$ elle choisit une action qui atteint le max, et un balayage d'évaluation de $\pi_k$ donne $\sum_{s',r}p(s',r\mid s,\pi_k(s))[r+\gamma v_k(s')] = \max_a\sum_{s',r}p\,[r+\gamma v_k(s')]$ : exactement $(T_*v_k)(s)$.</p>
+<div class="box def"><div class="box-title">Itération de la valeur (slides 17–18)</div>
+<b>Paramètre :</b> un petit seuil $\theta>0$ qui fixe la précision. <b>Initialiser</b> $V(s)$ pour tout $s\in\mathcal S^+$, arbitrairement sauf $V(\text{terminal}) = 0$.
+<ul>
+<li><b>Boucle :</b> $\Delta\leftarrow0$ ; pour chaque $s\in\mathcal S$ : $v\leftarrow V(s)$ ; $V(s)\leftarrow\max_a\sum_{s',r}p(s',r\mid s,a)[r+\gamma V(s')]$ ; $\Delta\leftarrow\max(\Delta,|v-V(s)|)$ ; <b>jusqu'à</b> $\Delta\lt\theta$.</li>
+<li><b>Sortie :</b> une politique déterministe $\pi\approx\pi_*$ telle que $\pi(s) = \argmax_a\sum_{s',r}p(s',r\mid s,a)[r+\gamma V(s')]$.</li>
+</ul>
+$$\underbrace{v_0\to v_1\to v_2\to\cdots\to v_*}_{\text{mises à jour d'optimalité}}\ \xrightarrow{\ \text{extraction gloutonne}\ }\ \pi_*$$
+<ul>
+<li>L'algorithme converge vers une politique optimale (preuve complète dans un cours de RL ; l'essentiel est ci-dessous).</li>
+<li><b>Est-ce de l'apprentissage ?</b> Oui, au sens où il apprend une fonction de valeur $v$ (slide 17).</li>
+<li>La partie « évaluation » dépend d'une politique gloutonne, et non plus de la politique courante (slide 18).</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Théorème — convergence et critère d'arrêt <span class="hint">hors slides · ce que la slide 17 laisse « aux cours de RL »</span></div>
+Pour un MDP fini et $0\le\gamma\lt1$ :
+<ol>
+<li>$T_*$ est une contraction : $\|T_*u-T_*v\|_\infty\le\gamma\|u-v\|_\infty$ ; l'équation d'optimalité a une unique solution $v_*$, et $\|v_k-v_*\|_\infty\le\gamma^k\|v_0-v_*\|_\infty$.</li>
+<li><b>Arrêt</b> : si $\|v_{k+1}-v_k\|_\infty\le\theta$, alors $\|v_{k+1}-v_*\|_\infty\le\dfrac{\gamma}{1-\gamma}\,\theta$.</li>
+<li><b>Politique extraite</b> : si $\|V-v_*\|_\infty\le\varepsilon$ et $\pi$ est gloutonne vis-à-vis de $V$, alors $v_\pi(s)\ge v_*(s)-\dfrac{2\gamma\varepsilon}{1-\gamma}$ pour tout $s$.</li>
+</ol>
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Un max ne s'écarte pas plus que ses arguments.</b> Pour deux fonctions $f,g$ des actions : $\max_af(a)-\max_ag(a)\le\max_a[f(a)-g(a)]$ (si $a^\star$ atteint le max de $f$, alors $\max f-\max g\le f(a^\star)-g(a^\star)$). Par symétrie, $|\max_af-\max_ag|\le\max_a|f(a)-g(a)|$.</div>
+<div class="step"><b>② Contraction.</b> On l'applique à $f(a) = \sum p\,[r+\gamma u(s')]$ et $g(a) = \sum p\,[r+\gamma v(s')]$ : les récompenses s'annulent et, comme pour $T_\pi$ (§2), $|f(a)-g(a)|\le\gamma\|u-v\|_\infty$. Donc $|(T_*u)(s)-(T_*v)(s)|\le\gamma\|u-v\|_\infty$ pour tout $s$. Unicité du point fixe et convergence géométrique : mêmes étapes ③–⑤ qu'au §2 ($v_*$ est un point fixe d'après le chapitre 10).</div>
+<div class="step"><b>③ Critère d'arrêt.</b> Inégalité triangulaire puis contraction :
+$$\|v_{k+1}-v_*\|_\infty\le\gamma\|v_k-v_*\|_\infty\le\gamma\big(\|v_k-v_{k+1}\|_\infty+\|v_{k+1}-v_*\|_\infty\big),$$
+d'où $(1-\gamma)\|v_{k+1}-v_*\|_\infty\le\gamma\|v_{k+1}-v_k\|_\infty\le\gamma\theta$.</div>
+<div class="step"><b>④ Politique extraite.</b> Si $\pi$ est gloutonne vis-à-vis de $V$, alors $T_\pi V = T_*V$. On écrit
+$$v_*-v_\pi = (T_*v_*-T_*V)+(T_\pi V-T_\pi v_\pi),$$
+et chaque parenthèse est bornée par contraction : $\|v_*-v_\pi\|_\infty\le\gamma\varepsilon+\gamma\|V-v_\pi\|_\infty\le\gamma\varepsilon+\gamma(\varepsilon+\|v_*-v_\pi\|_\infty)$. Donc $(1-\gamma)\|v_*-v_\pi\|_\infty\le2\gamma\varepsilon$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="dp-vi"></div>
+<div data-scene="dp-contract"></div>
+<div class="box def"><div class="box-title">Exemple : le problème du parieur <span class="hint">hors slides · S&amp;B ex. 4.3</span></div>
+Un joueur a un capital $s\in\{1,\dots,99\}$ et parie sur des lancers de pièce : il mise $a\in\{1,\dots,\min(s,100-s)\}$, gagne $a$ avec probabilité $p_h$ et le perd sinon. Il gagne en atteignant 100 (récompense $+1$), perd à 0 (récompense 0) ; $\gamma = 1$. Alors $v_*(s)$ est la <b>probabilité de gagner</b> depuis $s$. L'itération de la valeur révèle une politique optimale surprenante en forme de pics : avec une pièce défavorable, il faut miser gros sur quelques coups (tout miser à 50, 25 ou 75…).
+</div>
+<div data-scene="dp-gambler"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$T_*$</dt><dd><span class="ty">non linéaire</span>À cause du max, on ne peut pas inverser une matrice ; mais c'est une contraction, ce qui suffit pour itérer.</dd>
+<dt>$v_k$</dt><dd><span class="ty">valeur optimale à horizon $k$</span>Avec $v_0 = 0$, $v_k(s)$ est le meilleur retour espéré sur $k$ pas. Ce n'est en général la valeur d'aucune politique stationnaire.</dd>
+<dt>la politique extraite</dt><dd><span class="ty">souvent optimale très tôt</span>L'$\argmax$ se stabilise bien avant les valeurs : on peut s'arrêter dès que les actions ne bougent plus (et la borne ④ garantit la qualité).</dd>
+</dl></details>
+<div class="box q"><div class="box-title">L'itération de la valeur, est-ce de l'apprentissage ? (slide 17)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>La slide répond oui, au sens où l'algorithme <b>apprend une fonction de valeur</b> $v$ par améliorations successives, et en tire une politique. Mais il n'utilise aucune donnée : tout vient du modèle $p$, supposé connu. C'est pourquoi on parle aussi de <b>planification</b>. Les méthodes des chapitres suivants feront les mêmes mises à jour (ou presque) avec des transitions <b>observées</b> au lieu des espérances exactes : c'est là qu'apparaît l'apprentissage à partir de l'expérience.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="compare"><span class="num">6</span>Bilan : PI, VI et itération généralisée</h2>
+<div class="sources"><a class="src slides" href="../Slides/13-pivi.pdf#page=19" target="_blank">Slide 19</a><a class="src slides" href="../Slides/14-mc.pdf#page=4" target="_blank">Slides 14-mc, slide 4 (GPI)</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=115" target="_blank">S&amp;B §4.5 Asynchronous DP</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=118" target="_blank">S&amp;B §4.6 GPI</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=120" target="_blank">S&amp;B §4.7 Efficiency</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Deux algorithmes prouvés, qui trouvent une politique optimale quand le modèle est connu.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Une vue d'ensemble, et un moyen de relâcher les hypothèses.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>Comparaison ; GPI ; conclusion des slides ; vers Monte Carlo.</div></div></div>
+<div class="box def"><div class="box-title">Comparaison</div>
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th></th><th>itération de la politique (PI)</th><th>itération de la valeur (VI)</th></tr></thead>
+<tbody>
+<tr><td>équation utilisée</td><td>Bellman pour $v_\pi$ (moyenne), puis $\argmax$</td><td>Bellman d'optimalité (max)</td></tr>
+<tr><td>une itération</td><td>évaluation complète (beaucoup de balayages) + amélioration</td><td>un balayage</td></tr>
+<tr><td>nombre d'itérations</td><td>fini, en général très petit</td><td>infini en théorie ; arrêt par $\Delta\lt\theta$</td></tr>
+<tr><td>garantie</td><td>politique optimale exacte (évaluation exacte)</td><td>$\|v-v_*\|\le\frac{\gamma\theta}{1-\gamma}$, politique $\frac{2\gamma\varepsilon}{1-\gamma}$-optimale</td></tr>
+<tr><td>valeurs intermédiaires</td><td>$v_{\pi_k}$ : vraies valeurs de politiques, croissantes</td><td>$v_k$ : valeurs à horizon $k$</td></tr>
+</tbody></table></div>
+Entre les deux, l'itération de la politique modifiée fait $m$ balayages d'évaluation par amélioration.
+</div>
+<div class="box def"><div class="box-title">Itération généralisée de la politique (GPI) <span class="hint">slide 4 du cours suivant</span></div>
+Presque toutes les méthodes de RL se décrivent comme deux processus qui interagissent : l'<b>évaluation</b> rapproche $V$ de $v_\pi$ ($V\rightsquigarrow v_\pi$) et l'<b>amélioration</b> rend $\pi$ gloutonne vis-à-vis de $V$ ($\pi\rightsquigarrow\text{greedy}(V)$). Chacun défait un peu le travail de l'autre (changer $\pi$ rend $V$ faux ; changer $V$ rend $\pi$ non gloutonne), mais ils se stabilisent ensemble seulement quand $V = v_*$ et $\pi = \pi_*$. PI et VI en sont deux cas ; la programmation dynamique <b>asynchrone</b> (mettre à jour les états dans n'importe quel ordre, en se concentrant sur ceux qu'on visite) en est un autre, et Monte Carlo et TD aussi.
+</div>
+<div class="box def"><div class="box-title">Conclusion (slide 19)</div>
+<ul>
+<li>Sous des hypothèses fortes, on a vu deux algorithmes de RL. Hypothèses : MDP <b>fini</b> ; dynamique $p$ <b>connue</b> ; politique <b>déterministe</b>.</li>
+<li><b>Itération de la politique</b> et <b>itération de la valeur</b> : il est prouvé qu'elles trouvent une politique optimale.</li>
+<li>Peut-on relâcher les hypothèses ? <b>Méthodes de Monte Carlo</b> (<a href="rl-mc.html">chapitre 12</a>).</li>
+</ul>
+</div>
+<div class="box q"><div class="box-title">Peut-on relâcher les hypothèses ? (slide 19)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Oui, une par une. <b>Modèle connu</b> : c'est la plus gênante. Toutes les mises à jour contiennent $\sum_{s',r}p(s',r\mid s,a)[\cdots]$, une espérance ; sans $p$, on peut l'estimer par une <b>moyenne d'échantillons</b> obtenus en interagissant. C'est l'idée de Monte Carlo (moyenner des retours complets, chapitre 12) et de TD (moyenner des transitions d'un pas). Il faut alors estimer $q$ plutôt que $v$, car améliorer à partir de $v$ demande $p$. <b>Politique déterministe</b> : on passera à des politiques $\varepsilon$-soft pour explorer, avec la version stochastique du théorème d'amélioration. <b>MDP fini</b> : on remplacera les tableaux par des fonctions paramétrées (réseaux de neurones), au prix des garanties.</p></div></details></div>
+<div class="box q"><div class="box-title">Combien de temps prend la programmation dynamique ? (S&amp;B §4.7)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Un temps <b>polynomial</b> en $|\mathcal S|$ et $|\mathcal A|$, alors que le nombre de politiques déterministes, $|\mathcal A|^{|\mathcal S|}$, est exponentiel : DP est exponentiellement plus rapide qu'une recherche directe dans l'espace des politiques. La vraie limite est la <b>malédiction de la dimension</b> : le nombre d'états croît exponentiellement avec le nombre de variables d'état (une grille de 10 cases par variable et 10 variables donne $10^{10}$ états). D'où la DP asynchrone, qui ne balaie que les états utiles, et plus tard l'approximation de fonctions.</p></div></details></div>
+
+<h2 id="summary"><span class="num">7</span>Résumé</h2>
+<div class="box thm"><div class="box-title">Tout le chapitre en une chaîne</div>
+$$\underbrace{v_{k+1} = T_\pi v_k\to v_\pi}_{\text{§2 : contraction}}\ \to\ \underbrace{q_\pi(s,\pi'(s))\ge v_\pi(s)\ \forall s\Rightarrow v_{\pi'}\ge v_\pi}_{\text{§3 : amélioration}}\ \to\ \underbrace{\pi_0\to v_{\pi_0}\to\pi_1\to\cdots\to\pi_*}_{\text{§4 : PI, temps fini}}\ \to\ \underbrace{v_{k+1} = T_*v_k\to v_*}_{\text{§5 : VI}}$$
+</div>
+<div class="box def"><div class="box-title">Les deux mises à jour</div>
+$$\text{évaluation : }V(s)\leftarrow\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma V(s')\big],\qquad\text{optimalité : }V(s)\leftarrow\max_a\sum_{s',r}p(s',r\mid s,a)\big[r+\gamma V(s')\big].$$
+</div>
+<hr>
+<p class="c-dim" style="font-size:13px">Pour s'entraîner : <a href="exercises.html">exercices à trous</a> (filtre « 11 · RL : PI / VI ») et le <a class="local-only" href="homework.html#hw11">HW11</a>.</p>
+
+</div></main>
+</div>
+
+<script src="lib/katex/katex.min.js"></script>
+<script src="lib/katex/contrib/auto-render.min.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="js/core/math.js"></script>
+<script src="js/core/plot2d.js"></script>
+<script src="js/core/scene3d.js"></script>
+<script src="js/core/ui.js"></script>
+<script src="js/rl/r0-common.js"></script>
+<script src="js/dp/d0-common.js"></script>
+<script src="js/dp/d1-eval.js"></script>
+<script src="js/dp/d2-iter.js"></script>
+<script src="js/dp/d3-geom.js"></script>
+<script>ML.page.boot();</script>
+</body>
+</html>
