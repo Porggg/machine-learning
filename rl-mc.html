@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL : méthodes de Monte Carlo — Cours interactif ML</title>
+<link rel="stylesheet" href="lib/katex/katex.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="pi">∇</span>ML · POSTECH</a>
+  <nav>
+    <a href="index.html">Accueil</a>
+    <a href="linear-regression.html">1 · Régression linéaire</a>
+    <a href="logistic-regression.html">2 · Régression logistique</a>
+    <a href="svm.html">3 · SVM</a>
+    <a href="model-selection.html">4 · Sélection de modèle</a>
+    <a href="neural-networks.html">5 · Réseaux de neurones</a>
+    <a href="online-learning.html">6 · Apprentissage en ligne</a>
+    <a href="vae.html">7 · VAE</a>
+    <a href="transformers.html">8 · Transformers</a>
+    <a href="kmeans.html">9 · k-means &amp; EM</a>
+    <a href="rl-mdp.html">10 · RL : MDP</a>
+    <a href="rl-dp.html">11 · RL : PI / VI</a>
+    <a href="rl-mc.html" class="active">12 · RL : Monte Carlo</a>
+    <a href="exercises.html">Entraînement</a>
+    <a class="local-only" href="homework.html">Devoirs</a>
+  </nav>
+</header>
+
+<div class="layout">
+<aside class="sidebar">
+  <h4>Sommaire</h4>
+  <div class="toc"></div>
+  <div class="legend">
+    <h4>Sources</h4>
+    <div><span class="src slides">Slides</span> au programme (slides du cours)</div>
+    <div><span class="src book">S&amp;B</span> manuel de référence (lien → page)</div>
+    <div><span class="src extra">Hors slides</span> complément, pas dans les slides</div>
+  </div>
+</aside>
+
+<main class="content"><div class="content-inner">
+
+<h1>Méthodes de Monte Carlo<span class="sub">Monte Carlo Methods — moyennes de retours · première visite · départs exploratoires · politiques ε-soft · hors politique et échantillonnage préférentiel · cours MC (26/11)</span></h1>
+<div class="sources">
+  <a class="src slides" href="../Slides/14-mc.pdf" target="_blank">Slides 14-mc (27 slides)</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=127" target="_blank">S&amp;B ch. 5 Monte Carlo Methods p.113</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=134" target="_blank">S&amp;B §5.3 MC Control</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=138" target="_blank">S&amp;B §5.4 sans départs exploratoires</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=141" target="_blank">S&amp;B §5.5 Importance Sampling</a>
+  <a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=149" target="_blank">S&amp;B §5.7 Off-policy MC Control</a>
+</div>
+
+<div class="box warn"><div class="box-title">Où se situe ce cours</div>
+Troisième cours de RL, après la <a href="rl-mdp.html">formulation MDP</a> (chapitre 10) et la <a href="rl-dp.html">programmation dynamique</a> (chapitre 11) ; le suivant traite des différences temporelles (TD, 1/12). Les numéros de slides sont ceux imprimés en bas des slides (« n / 27 ») et coïncident avec les pages du PDF. <b>Examen 3 le 22/12.</b>
+</div>
+
+<p>L'itération de la politique et l'itération de la valeur trouvent une politique optimale, mais à condition de <b>connaître</b> la dynamique $p(s',r\mid s,a)$ : chaque mise à jour calcule une espérance exacte sous $p$. Les méthodes de <b>Monte Carlo</b> (MC) lèvent cette hypothèse avec une idée très simple : une valeur est une espérance de retours, donc on peut l'estimer par la <b>moyenne de retours observés</b> sur des épisodes complets. On reprend ensuite le schéma de l'itération de la politique, en remplaçant l'évaluation exacte par ces moyennes. Deux difficultés apparaissent : il faut <b>explorer</b> (sinon certaines actions ne sont jamais essayées), et l'on voudrait parfois apprendre une politique en en suivant une autre, ce qui demande l'<b>échantillonnage préférentiel</b>. Au début de chaque section, un encadré <span class="c-teal"><b>Où on en est</b></span> fait le point.</p>
+
+<h2 id="roadmap">Feuille de route</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=2" target="_blank">Slide 2 (plan)</a><a class="src slides" href="../Slides/14-mc.pdf#page=7" target="_blank">Slide 7 (vue d'ensemble)</a></div>
+<div class="flow">
+<a class="st" href="#intro"><b>① Sans modèle · §1</b>GPI<i>apprendre de l'expérience</i></a><div class="ar">→</div>
+<a class="st" href="#mc"><b>② Moyenner · §2</b>$\frac1n\sum x_i\to\E[X]$<i>loi des grands nombres</i></a><div class="ar">→</div>
+<a class="st" href="#eval"><b>③ Évaluer · §3</b>$Q(s,a) = \frac1N\sum G^{(i)}$<i>première visite</i></a><div class="ar">→</div>
+<a class="st" href="#es"><b>④ Contrôler · §4</b>MC ES<i>départs exploratoires</i></a><div class="ar">→</div>
+<a class="st" href="#soft"><b>⑤ Explorer · §5</b>$\varepsilon$-soft<i>sans départs exploratoires</i></a><div class="ar">→</div>
+<a class="st goal" href="#off"><b>⑥ Hors politique · §6</b>$\rho = \prod\pi/b$<i>échantillonnage préférentiel</i></a>
+</div>
+
+<h3 id="roadmap-why">Le raisonnement, maillon par maillon</h3>
+<ol class="plan">
+<li><span class="n">①</span><b>Se passer du modèle.</b> Presque toutes les méthodes de RL sont de l'itération généralisée de la politique (GPI) : évaluer, améliorer, recommencer. <span class="why">Il suffit de remplacer l'évaluation exacte, qui demande $p$, par une évaluation à partir d'expérience.</span></li>
+<li><span class="n">②</span><b>Estimer une espérance par une moyenne.</b> <span class="why">La loi des grands nombres garantit la convergence ; l'erreur décroît en $1/\sqrt n$, sans modèle et sans dépendre de la taille de l'espace d'états.</span></li>
+<li><span class="n">③</span><b>Évaluer $q_\pi$ par la moyenne des retours</b> obtenus après la première visite de chaque paire $(s,a)$. <span class="why">Il faut $q_\pi$ et pas $v_\pi$ : améliorer à partir de $v_\pi$ demanderait $p$. Les départs exploratoires assurent que chaque paire est visitée.</span></li>
+<li><span class="n">④</span><b>Améliorer de façon gloutonne après chaque épisode</b> (MC ES). <span class="why">Le théorème d'amélioration du chapitre 11 s'applique tel quel avec $q_{\pi_k}$.</span></li>
+<li><span class="n">⑤</span><b>Remplacer les départs exploratoires par une politique qui explore</b> : $\varepsilon$-soft, améliorée de façon $\varepsilon$-gloutonne. <span class="why">Preuve de la slide 13 : l'amélioration reste garantie, mais on n'atteint que la meilleure politique <b>qui explore</b>.</span></li>
+<li><span class="n">⑥</span><b>Séparer la politique qui agit ($b$) de celle qu'on apprend ($\pi$)</b>, et corriger par des rapports de probabilités. <span class="why">La dynamique s'annule dans le rapport ; IS ordinaire (sans biais, variance parfois infinie) contre IS pondéré (biaisé, stable), mise à jour incrémentale et contrôle hors politique.</span></li>
+</ol>
+
+<div class="box intu"><div class="box-title">À la fin du chapitre, tu dois savoir…</div>
+<ul>
+<li>dire ce qui change entre la programmation dynamique et Monte Carlo, et ce qu'est la GPI ;</li>
+<li>énoncer la loi des grands nombres, <b>démontrer</b> sa version faible (Tchebychev) et la formule de la moyenne incrémentale ;</li>
+<li>écrire l'évaluation MC première visite, calculer les retours à rebours, expliquer pourquoi on estime $q_\pi$ plutôt que $v_\pi$ ;</li>
+<li>écrire MC ES, <b>démontrer</b> que l'amélioration gloutonne vérifie l'hypothèse du théorème d'amélioration ;</li>
+<li>définir $\varepsilon$-soft et $\varepsilon$-glouton, <b>démontrer</b> l'inégalité d'amélioration de la slide 13 ;</li>
+<li>énoncer l'identité de l'échantillonnage préférentiel, <b>démontrer</b> que l'estimateur est sans biais, que la dynamique s'annule dans $\rho_{t:T-1}$, et que l'IS ordinaire hors politique est sans biais ;</li>
+<li>définir l'IS pondéré, expliquer biais et stabilité, <b>dériver</b> sa mise à jour incrémentale, et expliquer la sortie anticipée de l'algorithme de contrôle hors politique.</li>
+</ul></div>
+
+<h2 id="notations">Notations du chapitre</h2>
+<p>Celles des <a href="rl-mdp.html#notations">chapitres 10</a> et <a href="rl-dp.html#notations">11</a>, plus les objets de Monte Carlo. On se place dans une tâche <b>épisodique</b> : chaque épisode se termine au temps $T$ (aléatoire).</p>
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th>Symbole</th><th>Se lit / signifie</th><th>Nature</th><th>Où</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="4">Épisodes et estimations</td></tr>
+<tr><td>$S_0,A_0,R_1,\dots,S_{T-1},A_{T-1},R_T$</td><td>un épisode, qui se termine au temps $T$</td><td>suite aléatoire</td><td class="where">§3 →</td></tr>
+<tr><td>$G_t = \sum_{k=t}^{T-1}\gamma^{k-t}R_{k+1}$</td><td>retour à partir du temps $t$ (somme finie)</td><td>v.a.</td><td class="where">§3 →</td></tr>
+<tr><td>$\mathit{Returns}(s,a)$, $N$</td><td>liste des retours collectés pour $(s,a)$ ; leur nombre</td><td>liste ; entier</td><td class="where">§3–5</td></tr>
+<tr><td>$Q(s,a)$, $V(s)$</td><td>estimations (moyennes de retours) de $q_\pi(s,a)$, $v_\pi(s)$</td><td>tableaux</td><td class="where">§3 →</td></tr>
+<tr><td>$G^{(i)}$</td><td>$i$-ème retour collecté (première visite)</td><td>réel</td><td class="where">§3 →</td></tr>
+<tr class="grp"><td colspan="4">Exploration (§4–5)</td></tr>
+<tr><td>ES</td><td><i>exploring starts</i> : la paire de départ $(S_0,A_0)$ est tirée de façon que toutes les paires aient une probabilité $>0$</td><td>hypothèse</td><td class="where">§3–4</td></tr>
+<tr><td>$\varepsilon$-soft</td><td>$\pi(a\mid s)\ge\varepsilon/|\mathcal A(s)|$ pour tout $(s,a)$, avec $0\lt\varepsilon\lt1$ fixé</td><td>classe de politiques</td><td class="where">§5</td></tr>
+<tr><td>$\varepsilon$-glouton</td><td>$1-\varepsilon+\varepsilon/|\mathcal A(s)|$ sur l'action gloutonne $a^*$, $\varepsilon/|\mathcal A(s)|$ sur les autres</td><td>politique</td><td class="where">§5</td></tr>
+<tr><td>$\eta(a\mid s)$</td><td>la partie « libre » d'une politique $\varepsilon$-soft : $\pi = \frac{\varepsilon}{|\mathcal A|}+(1-\varepsilon)\eta$</td><td>loi</td><td class="where">§5</td></tr>
+<tr class="grp"><td colspan="4">Hors politique (§6)</td></tr>
+<tr><td>$\pi$ ; $b$</td><td>politique <b>cible</b> (celle qu'on évalue ou apprend) ; politique de <b>comportement</b> (celle qui génère les données)</td><td>politiques</td><td class="where">§6</td></tr>
+<tr><td>$p(x)$, $q(x)$, $w(x) = p(x)/q(x)$</td><td>densité cible, densité de tirage, poids d'importance (cadre général)</td><td>densités ; réel $\ge0$</td><td class="where">§6</td></tr>
+<tr><td>$\rho_{t:T-1} = \prod_{k=t}^{T-1}\frac{\pi(A_k\mid S_k)}{b(A_k\mid S_k)}$</td><td>rapport de vraisemblance de la fin de trajectoire</td><td>réel $\ge0$</td><td class="where">§6</td></tr>
+<tr><td>$\widehat V_N(s)$ ; $V_N(s)$</td><td>IS ordinaire ; IS pondéré, après $N$ retours</td><td>estimateurs</td><td class="where">§6</td></tr>
+<tr><td>$W_i$, $C_N$</td><td>poids d'un retour ; somme des poids $\sum_{i\le N}W_i$</td><td>réels</td><td class="where">§6</td></tr>
+</tbody></table></div>
+
+<div class="box warn"><div class="box-title">Pièges de notation</div>
+<ol>
+<li><b>Deux « $q$ ».</b> Aux slides 17–18, $q(x)$ est une <b>densité de tirage</b> ; partout ailleurs, $q_\pi(s,a)$ est une <b>valeur d'action</b>. Le contexte (un argument $x$, ou $(s,a)$) les distingue.</li>
+<li><b>$Q$ et $q_\pi$.</b> $Q$ est une estimation (une moyenne de retours), $q_\pi$ la vraie espérance. Dans les preuves de la slide 9 et de la slide 13 on raisonne avec $q_{\pi_k}$ ; l'algorithme utilise $Q$.</li>
+<li><b>$\varepsilon$-soft n'est pas $\varepsilon$-glouton.</b> $\varepsilon$-soft est une <b>classe</b> (toute action a au moins $\varepsilon/|\mathcal A|$) ; $\varepsilon$-glouton est <b>une</b> politique de cette classe. Et l'action gloutonne a probabilité $1-\varepsilon+\frac{\varepsilon}{|\mathcal A|}$, pas $1-\varepsilon$ : elle peut aussi être tirée au hasard.</li>
+<li><b>$\rho_{t:T-1}$ contient l'action $A_t$.</b> Pour estimer $q_\pi(S_t,A_t)$, l'action $A_t$ est imposée : on utilise $\rho_{t+1:T-1}$ (slide 24).</li>
+<li><b>Première visite, mais boucle à rebours.</b> L'algorithme parcourt $t = T-1,\dots,0$ pour calculer $G$ en un passage ; la « première » visite se juge dans l'ordre chronologique : on n'ajoute $G_t$ que si $(S_t,A_t)$ n'apparaît pas avant $t$.</li>
+<li><b>Monte Carlo exige des épisodes qui se terminent.</b> Les retours sont des sommes finies ; une politique déterministe qui tourne en rond ne termine jamais (il faut alors couper les épisodes, ce qui biaise).</li>
+<li><b>Couverture.</b> $\pi(a\mid s)>0\Rightarrow b(a\mid s)>0$, et pas l'inverse : $b$ peut essayer des actions que $\pi$ ne prend jamais (leurs épisodes reçoivent le poids 0).</li>
+<li><b>« Sans biais » n'est pas « précis ».</b> L'IS ordinaire est sans biais pour tout $N$ mais peut avoir une variance infinie ; l'IS pondéré est biaisé pour $N$ fini mais beaucoup plus stable.</li>
+</ol></div>
+
+<div class="box intu"><div class="box-title">Mode d'emploi des scènes</div>
+<ul>
+<li>Les grilles reprennent le <b>4×4</b> du chapitre 11 et une <b>falaise</b> 4×7 : départ en bas à gauche, but en bas à droite, et cinq cases de précipice entre les deux (−100, fin de l'épisode), en version déterministe ou glissante (2 % de pas au hasard). Le <b>blackjack</b> de S&amp;B donne une scène 3D (fais tourner avec la souris).</li>
+<li>Toutes les estimations viennent de <b>simulations</b> : aucune scène de ce chapitre n'utilise $p$ pour apprendre. Les valeurs exactes affichées pour comparaison sont calculées à part, par les méthodes du chapitre 11.</li>
+<li>Les boutons « +1 000 » font tourner beaucoup d'épisodes d'un coup ; 🎲 change la graine du hasard.</li>
+</ul></div>
+
+<!-- ===================================================================== -->
+<h2 id="intro"><span class="num">1</span>Apprendre sans modèle</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=3" target="_blank">Slides 3–4</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=127" target="_blank">S&amp;B ch. 5 (introduction)</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=118" target="_blank">S&amp;B §4.6 GPI</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Itération de la politique et de la valeur (chapitre 11) : elles trouvent $\pi_*$ si $p$ est connue.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Que faire quand on ne connaît pas $p$, mais qu'on peut interagir avec l'environnement (ou le simuler) ?</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>DP contre apprentissage par l'expérience ; l'itération généralisée de la politique.</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=bpUszPiWM7o" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/bpUszPiWM7o/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">Mutual Information</span><span class="vid-t" style="display:block">Monte Carlo And Off-Policy Methods</span><span class="vid-why" style="display:block">Tout le chapitre en une vidéo : MC, exploration, IS ordinaire et pondéré.</span></span></a><a class="vid" href="https://www.youtube.com/watch?v=PnHCvfgC_ZA" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/PnHCvfgC_ZA/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">David Silver (UCL / DeepMind)</span><span class="vid-t" style="display:block">RL Course — Lecture 4: Model-Free Prediction</span><span class="vid-why" style="display:block">Première moitié : évaluation Monte Carlo (première visite, toutes les visites, moyenne incrémentale, blackjack).</span></span></a></div></div>
+
+<div class="box def"><div class="box-title">Introduction (slide 3)</div>
+Jusqu'ici, les méthodes de RL supposaient un MDP entièrement connu : MDP <b>fini</b>, politiques <b>déterministes</b> (mais généralisables aux politiques stochastiques), dynamique $p$ <b>connue</b>. Comment estimer les fonctions de valeur à partir de l'<b>expérience</b> quand la dynamique est inconnue ?
+<ul>
+<li><b>Calculer</b> les valeurs à partir de la connaissance du MDP : itération de la politique, itération de la valeur (chapitre 11).</li>
+<li><b>Apprendre</b> les valeurs à partir de retours échantillonnés en interagissant avec le MDP : méthodes de Monte Carlo (ce chapitre), différences temporelles (chapitre suivant).</li>
+</ul>
+</div>
+<div class="box def"><div class="box-title">Itération généralisée de la politique (GPI, slide 4)</div>
+Presque toutes les méthodes de RL se décrivent comme une GPI : un cycle entre la politique $\pi$ et une estimation $V$ de sa valeur,
+$$\pi\ \xrightarrow[\ V\rightsquigarrow v_\pi\ ]{\text{évaluation}}\ V\ \xrightarrow[\ \pi\rightsquigarrow\text{greedy}(V)\ ]{\text{amélioration}}\ \pi.$$
+Rappel : l'itération de la politique fait une évaluation complète à chaque tour, l'itération de la valeur un seul balayage. Monte Carlo fera une évaluation <b>par échantillons</b>, après chaque épisode.
+</div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>l'expérience</dt><dd><span class="ty">des épisodes</span>Des suites $S_0,A_0,R_1,\dots$ réellement observées ou simulées. Un simulateur suffit : il est souvent bien plus facile d'écrire un programme qui <b>tire</b> une issue que la table de toutes les probabilités $p(s',r\mid s,a)$ (blackjack, §3).</dd>
+<dt>GPI</dt><dd><span class="ty">le schéma commun</span>Évaluer, même grossièrement, puis améliorer. L'évaluation n'a pas besoin d'être exacte pour que l'ensemble progresse.</dd>
+</dl></details>
+
+<!-- ===================================================================== -->
+<h2 id="mc"><span class="num">2</span>Le principe de Monte Carlo</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=5" target="_blank">Slide 5</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=128" target="_blank">S&amp;B §5.1 MC Prediction</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Une valeur est une espérance : $v_\pi(s) = \E_\pi[G_t\mid S_t = s]$ (chapitre 10).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un moyen d'estimer une espérance sans connaître la loi.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>La moyenne empirique ; la loi des grands nombres (preuve de la version faible) ; la moyenne incrémentale (preuve).</div></div></div>
+<div class="box def"><div class="box-title">Monte Carlo (slide 5)</div>
+<b>Idée de base</b> : pour calculer une espérance, on utilise la moyenne empirique
+$$\E[X]\approx\frac1n\sum_{i=1}^nx_i.$$
+<b>Convergence</b> : la loi des grands nombres garantit que la moyenne empirique converge vers la vraie espérance quand (i) le nombre d'échantillons augmente, si (ii) les échantillons sont indépendants (et la variance bornée) :
+$$\frac1n\sum_{i=1}^nx_i\ \xrightarrow{\ p\ }\ \E[X]\qquad(n\to\infty).$$
+</div>
+<div class="box thm"><div class="box-title">Proposition — loi faible des grands nombres <span class="hint">hors slides · la preuve en trois lignes</span></div>
+Soient $X_1,\dots,X_n$ i.i.d. d'espérance $\mu$ et de variance $\sigma^2\lt\infty$, et $\bar X_n = \frac1n\sum_iX_i$. Alors $\E[\bar X_n] = \mu$, $\mathrm{Var}(\bar X_n) = \sigma^2/n$, et pour tout $\epsilon>0$ : $\mathbb P\{|\bar X_n-\mu|\ge\epsilon\}\le\dfrac{\sigma^2}{n\epsilon^2}\to0$.
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Espérance.</b> Par linéarité, $\E[\bar X_n] = \frac1n\sum_i\E[X_i] = \mu$ : la moyenne empirique est <b>sans biais</b>.</div>
+<div class="step"><b>② Variance.</b> Les $X_i$ sont indépendantes, donc les covariances sont nulles : $\mathrm{Var}(\bar X_n) = \frac1{n^2}\sum_i\mathrm{Var}(X_i) = \frac{\sigma^2}n$. L'écart-type est $\sigma/\sqrt n$.</div>
+<div class="step"><b>③ Tchebychev.</b> $\mathbb P\{|\bar X_n-\mu|\ge\epsilon\}\le\mathrm{Var}(\bar X_n)/\epsilon^2 = \sigma^2/(n\epsilon^2)$, qui tend vers 0 : c'est la convergence en probabilité. (La loi <b>forte</b>, convergence presque sûre, demande seulement $\E|X|\lt\infty$ ; sa preuve est plus longue.)</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box thm"><div class="box-title">Proposition — la moyenne incrémentale <span class="hint">hors slides · S&amp;B §2.4, utilisée aux §4–6</span></div>
+$$\bar x_n = \bar x_{n-1}+\frac1n\big(x_n-\bar x_{n-1}\big).$$
+On peut donc tenir à jour une moyenne sans stocker la liste des valeurs : c'est ainsi qu'on implémente « $Q(S_t,A_t)\leftarrow\text{average}(\mathit{Returns}(S_t,A_t))$ ».
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>①</b> $n\bar x_n = \sum_{i\le n}x_i = (n-1)\bar x_{n-1}+x_n$.</div>
+<div class="step"><b>②</b> On divise par $n$ : $\bar x_n = \frac{n-1}n\bar x_{n-1}+\frac1nx_n = \bar x_{n-1}+\frac1n(x_n-\bar x_{n-1})$. La forme « ancienne estimation + pas × (cible − ancienne estimation) » reviendra dans tout le RL (TD, Q-learning).</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="mc-lln"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\bar x_n$</dt><dd><span class="ty">estimateur sans biais</span>Son erreur typique est $\sigma/\sqrt n$ : pour une décimale de plus, il faut 100 fois plus d'échantillons.</dd>
+<dt>l'indépendance</dt><dd><span class="ty">hypothèse (ii)</span>En RL, deux épisodes différents sont indépendants ; mais deux retours d'un <b>même</b> épisode ne le sont pas, d'où la règle de la première visite (§3).</dd>
+</dl></details>
+
+<!-- ===================================================================== -->
+<h2 id="eval"><span class="num">3</span>Évaluation Monte Carlo d'une politique</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=7" target="_blank">Slides 7–8</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=128" target="_blank">S&amp;B §5.1 MC Prediction</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=129" target="_blank">S&amp;B ex. 5.1 Blackjack</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=133" target="_blank">S&amp;B §5.2 Action Values</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Moyenner des échantillons i.i.d. estime leur espérance (§2) ; $q_\pi(s,a) = \E_\pi[G_t\mid S_t = s,A_t = a]$.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Où trouver des échantillons de ce retour, et lesquels garder.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>Le plan MC ; l'évaluation première visite ; pourquoi elle est sans biais (preuve) ; le calcul des retours à rebours ; le blackjack.</div></div></div>
+<div class="box def"><div class="box-title">Vue d'ensemble (slide 7)</div>
+On considère une version Monte Carlo de l'itération de la politique.
+<ol>
+<li>Pour évaluer une politique $\pi$ donnée, on prend la moyenne empirique des retours, notée $Q$. On suppose des « départs exploratoires » (hypothèse qu'on retirera au §5).</li>
+<li>Puis, avec l'estimation $Q\approx q_\pi$, on améliore $\pi$ de façon gloutonne, et on recommence.</li>
+</ol>
+Pour simplifier, on considère un MDP <b>épisodique</b> où tous les épisodes se terminent en temps fini.
+</div>
+<div class="box def"><div class="box-title">Évaluation MC de la politique (slide 8)</div>
+Pour une politique $\pi$ fixée, on estime $q_\pi(s,a)$ en moyennant les retours d'épisodes complets :
+$$Q(s,a) = \frac1N\sum_{i=1}^NG^{(i)}\approx q_\pi(s,a),\qquad q_\pi(s,a) = \E_\pi[G_t\mid S_t = s,A_t = a],\quad G_t = \sum_{k=t}^{T-1}\gamma^{k-t}R_{k+1}.$$
+<ul>
+<li><b>Première visite</b> (<i>first-visit</i>) : pour chaque paire $(s,a)$ visitée, on collecte le retour depuis sa <b>première</b> occurrence dans chaque épisode ; $N$ compte les retours collectés pour cette paire.</li>
+<li><b>Départs exploratoires</b> (<i>exploring starts</i>) : on choisit $(s_0,a_0)$ de sorte que chaque paire ait une probabilité $>0$ d'être choisie, puis on suit $\pi$ jusqu'à la fin de l'épisode.</li>
+<li><b>Aucune connaissance de la dynamique n'est requise.</b></li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Proposition — l'estimateur première visite est sans biais et consistant <span class="hint">hors slides · S&amp;B §5.1</span></div>
+Les retours $G^{(1)},G^{(2)},\dots$ collectés pour une paire $(s,a)$ (un par épisode qui la visite) sont i.i.d. d'espérance $q_\pi(s,a)$. Donc $\E[Q(s,a)] = q_\pi(s,a)$ et, si les retours ont une variance finie, $Q(s,a)\to q_\pi(s,a)$ quand $N\to\infty$.
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Ce qui suit la première visite.</b> Soit $\tau$ l'instant de la première visite de $(s,a)$ dans un épisode : $S_\tau = s$, $A_\tau = a$. Par la propriété de Markov (chapitre 10, « loi d'une trajectoire »), sachant $(S_\tau,A_\tau) = (s,a)$, la suite $R_{\tau+1},S_{\tau+1},A_{\tau+1},\dots$ a la même loi que si l'épisode avait <b>commencé</b> en $(s,a)$ puis suivi $\pi$ : elle ne dépend ni du passé ni de $\tau$. Le retour $G_\tau$ a donc pour espérance $q_\pi(s,a)$.</div>
+<div class="step"><b>② Indépendance.</b> Les épisodes sont générés indépendamment ; on garde <b>un</b> retour par épisode (la première visite). Les $G^{(i)}$ sont donc i.i.d.</div>
+<div class="step"><b>③ Conclusion.</b> C'est le cadre du §2 : moyenne sans biais, et convergence par la loi des grands nombres.</div>
+<div class="step"><b>④ Toutes les visites</b> <span class="hint">hors slides</span>. Si l'on garde aussi les visites suivantes d'un même épisode, les retours ne sont plus indépendants (ils partagent la fin de l'épisode) : l'estimateur est biaisé pour $N$ fini, mais reste consistant.</div>
+<div class="qed">∎</div>
+</div></details>
+<p>En pratique, on calcule tous les retours d'un épisode en un seul passage <b>à rebours</b>, grâce à la récurrence du chapitre 10, $G_t = R_{t+1}+\gamma G_{t+1}$ : on part de $G = 0$ après le dernier pas, et pour $t = T-1,\dots,0$ on fait $G\leftarrow\gamma G+R_{t+1}$. C'est la boucle des algorithmes des slides 10, 14 et 25.</p>
+<div data-scene="mc-episode"></div>
+<div class="box def"><div class="box-title">Exemple : le blackjack <span class="hint">hors slides · S&amp;B ex. 5.1</span></div>
+Le joueur veut une somme de cartes la plus proche possible de 21 sans dépasser ; figures = 10, as = 1 ou 11. Il voit une carte du croupier. Il « tire » (une carte de plus) ou « reste » ; s'il dépasse 21 il perd ; sinon le croupier tire jusqu'à 17 et la plus grande somme gagne. Récompense $+1$, $0$ ou $-1$ en fin de partie, $\gamma = 1$. État : (somme du joueur 12–21, carte visible du croupier, as utilisable ou non) ; au-dessous de 12, tirer est toujours sans risque. La politique évaluée reste à 20 ou 21 et tire sinon. Écrire $p(s',r\mid s,a)$ demanderait de calculer la loi de la main finale du croupier ; simuler des parties est immédiat.
+</div>
+<div data-scene="mc-blackjack"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\mathit{Returns}(s,a)$</dt><dd><span class="ty">une liste par paire</span>Les retours observés après la première visite de $(s,a)$ dans chaque épisode. On peut ne garder que leur nombre $N$ et leur moyenne (§2).</dd>
+<dt>les départs exploratoires</dt><dd><span class="ty">l'exploration « gratuite »</span>Une politique déterministe n'essaie qu'une action par état ; sans ES, les autres $Q(s,a)$ ne seraient jamais estimés.</dd>
+<dt>le coût</dt><dd><span class="ty">indépendant de $|\mathcal S|$</span>L'estimation d'un état ne dépend pas de celle des autres (pas d'auto-référence, contrairement à DP) : on peut n'évaluer que les états qui intéressent.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Pourquoi estimer $q_\pi$ plutôt que $v_\pi$ pour améliorer sans modèle ? (slide 9)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Pour améliorer, il faut comparer les actions. Avec $v_\pi$, la politique gloutonne est $\pi'(s) = \argmax_a\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$ : il faut $p$ pour regarder un pas en avant, et c'est justement ce qu'on n'a pas. Avec $q_\pi$, la comparaison est directe : $\pi'(s) = \argmax_aq_\pi(s,a)$, sans modèle. Le prix à payer : $|\mathcal S|\times|\mathcal A|$ valeurs à estimer au lieu de $|\mathcal S|$, et il faut que chaque paire $(s,a)$ soit visitée, d'où le problème de l'exploration.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="es"><span class="num">4</span>Contrôle Monte Carlo avec départs exploratoires</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=9" target="_blank">Slides 9–10</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=134" target="_blank">S&amp;B §5.3 Monte Carlo Control</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>On sait estimer $q_\pi$ par des moyennes de retours (§3) ; le théorème d'amélioration (chapitre 11, §3).</div></div><div class="road-row"><span class="rk q">Il manque</span><div>L'étape d'amélioration, et un algorithme complet qui alterne les deux sans attendre une évaluation exacte.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>L'amélioration gloutonne (preuve de la slide 9) ; l'algorithme MC ES (slide 10).</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=0g4j2k_Ggc4" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/0g4j2k_Ggc4/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">David Silver (UCL / DeepMind)</span><span class="vid-t" style="display:block">RL Course — Lecture 5: Model-Free Control</span><span class="vid-why" style="display:block">Contrôle MC, $\varepsilon$-glouton et sa preuve d'amélioration (§4–5), puis l'apprentissage hors politique.</span></span></a></div></div>
+<div class="box def"><div class="box-title">Amélioration gloutonne (slide 9)</div>
+À partir de la fonction de valeur d'action $q_{\pi_k}$, on choisit la politique gloutonne
+$$\pi_{k+1}(s) := \argmax_aq_{\pi_k}(s,a).$$
+</div>
+<div class="box thm"><div class="box-title">Proposition — l'hypothèse du théorème d'amélioration est vérifiée (slide 9)</div>
+Pour tout $s\in\mathcal S$ : $q_{\pi_k}(s,\pi_{k+1}(s))\ge v_{\pi_k}(s)$. Donc $\pi_{k+1}\ge\pi_k$.
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① La chaîne de la slide.</b>
+$$q_{\pi_k}(s,\pi_{k+1}(s)) = q_{\pi_k}\big(s,\argmax_aq_{\pi_k}(s,a)\big) = \max_aq_{\pi_k}(s,a)\ \ge\ q_{\pi_k}(s,\pi_k(s)) = v_{\pi_k}(s).$$
+L'inégalité : un maximum est au moins la valeur en un point particulier, $a = \pi_k(s)$. La dernière égalité : pour une politique déterministe, $v_\pi(s) = q_\pi(s,\pi(s))$ (chapitre 11, slide 9).</div>
+<div class="step"><b>② Conclusion.</b> C'est l'hypothèse du théorème d'amélioration, dans tous les états : $v_{\pi_{k+1}}\ge v_{\pi_k}$. Le raisonnement n'utilise que $q_{\pi_k}$, jamais $p$ : on peut le faire avec des estimations.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box def"><div class="box-title">Monte Carlo ES (Exploring Starts), pour estimer $\pi\approx\pi_*$ (slide 10)</div>
+<b>Initialiser :</b> $\pi(s)\in\mathcal A(s)$ arbitrairement ; $Q(s,a)\in\R$ arbitrairement ; $\mathit{Returns}(s,a)\leftarrow$ liste vide, pour tout $s\in\mathcal S$, $a\in\mathcal A(s)$.<br>
+<b>Boucle infinie (pour chaque épisode) :</b>
+<ul>
+<li>Choisir $S_0\in\mathcal S$, $A_0\in\mathcal A(S_0)$ au hasard, de sorte que toutes les paires aient une probabilité $>0$.</li>
+<li>Générer un épisode depuis $S_0,A_0$ en suivant $\pi$ : $S_0,A_0,R_1,\dots,S_{T-1},A_{T-1},R_T$.</li>
+<li>$G\leftarrow0$. Pour chaque pas de l'épisode, $t = T-1,T-2,\dots,0$ :
+<ul><li>$G\leftarrow\gamma G+R_{t+1}$ ;</li>
+<li>sauf si la paire $(S_t,A_t)$ apparaît dans $S_0,A_0,S_1,A_1,\dots,S_{t-1},A_{t-1}$ :
+<ul><li>ajouter $G$ à $\mathit{Returns}(S_t,A_t)$ ;</li>
+<li>$Q(S_t,A_t)\leftarrow\text{average}(\mathit{Returns}(S_t,A_t))$ ;</li>
+<li>$\pi(S_t)\leftarrow\argmax_aQ(S_t,a)$.</li></ul></li></ul></li>
+</ul>
+<ul>
+<li><b>MC ES</b> : $\pi$ reste fixe pendant chaque épisode ; après la fin, on met à jour $Q$ et on améliore $\pi$ <b>sans attendre</b> une évaluation exacte.</li>
+<li><b>Première visite</b> (« sauf si… ») : on utilise le retour de la première occurrence de chaque $(s,a)$ dans l'ordre chronologique de l'épisode, même si la boucle tourne à rebours.</li>
+</ul>
+</div>
+<div class="box warn"><div class="box-title">Deux remarques sur MC ES <span class="hint">hors slides · S&amp;B §5.3</span></div>
+<ul>
+<li><b>Convergence.</b> Les moyennes mélangent des retours obtenus sous des politiques différentes (la politique change après chaque épisode). S&amp;B notent que la convergence de MC ES vers $\pi_*$ semble inévitable (le seul point fixe stable est optimal) mais qu'elle n'est pas démontrée en général : c'est un problème ouvert.</li>
+<li><b>Épisodes sans fin.</b> Une politique déterministe peut tourner en rond (contre un mur) et ne jamais terminer. En pratique on coupe les épisodes trop longs ; les actions qui bouclent reçoivent alors des retours très négatifs et sont abandonnées.</li>
+</ul></div>
+<div data-scene="mc-control"></div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\pi$</dt><dd><span class="ty">déterministe, gloutonne</span>Elle n'explore jamais : toute l'exploration vient du tirage de $(S_0,A_0)$.</dd>
+<dt>$Q$</dt><dd><span class="ty">moyenne de retours de politiques différentes</span>Ce n'est exactement $q_\pi$ pour aucune politique ; la GPI suffit à faire progresser l'ensemble.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Pourquoi les départs exploratoires sont-ils souvent irréalistes ?</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Parce qu'en apprenant à partir d'interactions <b>réelles</b>, on ne choisit pas l'état de départ : un robot démarre dans sa base, une partie d'échecs commence toujours de la même position. On ne peut pas non plus forcer une action dangereuse dans n'importe quel état (lancer l'hélicoptère dans une manœuvre au hasard). Les ES ne sont réalistes qu'avec un simulateur qu'on peut initialiser partout. D'où le §5 : faire explorer la <b>politique</b> elle-même.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="soft"><span class="num">5</span>Sans départs exploratoires : les politiques $\varepsilon$-soft</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=11" target="_blank">Slides 11–14</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=138" target="_blank">S&amp;B §5.4 MC Control without Exploring Starts</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>MC ES (§4), qui exige de pouvoir démarrer de n'importe quelle paire $(s,a)$.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Une exploration qui vienne de la politique elle-même, et la garantie que l'amélioration marche encore.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>Politiques $\varepsilon$-soft ; amélioration $\varepsilon$-gloutonne ; preuve de la slide 13 ; l'algorithme ; ce qu'on atteint.</div></div></div>
+<div class="box def"><div class="box-title">Évaluation sans départs exploratoires (slide 11)</div>
+Pour une politique $\varepsilon$-soft $\pi$ fixée, on génère des épisodes complets et on moyenne les retours de première visite :
+$$Q(s,a) = \frac1N\sum_{i=1}^NG^{(i)}\approx q_\pi(s,a),$$
+où $N$ compte les retours collectés pour $(s,a)$ et $G^{(i)}$ est le $i$-ème retour de première visite.
+<ul>
+<li><b>Exploration par une politique $\varepsilon$-soft</b> : $\pi(a\mid s)\ge\dfrac{\varepsilon}{|\mathcal A(s)|}$ pour tout $(s,a)$, avec $0\lt\varepsilon\lt1$ fixé.</li>
+<li><b>Plus de départs exploratoires</b> : on les remplace par l'exploration de la politique. Toute action a une probabilité $>0$ dans tout état visité.</li>
+</ul>
+</div>
+<div class="box def"><div class="box-title">Amélioration $\varepsilon$-gloutonne (slide 12)</div>
+Pour la politique $\varepsilon$-soft courante $\pi_k$, on choisit une action gloutonne $a_k^*(s)\in\argmax_aq_{\pi_k}(s,a)$ et on définit
+$$\pi_{k+1}(a\mid s) := \begin{cases}1-\varepsilon+\dfrac{\varepsilon}{|\mathcal A(s)|} & \text{si }a = a_k^*(s),\\[2mm] \dfrac{\varepsilon}{|\mathcal A(s)|} & \text{sinon.}\end{cases}$$
+<ul>
+<li>Avec probabilité $1-\varepsilon$, on prend l'action gloutonne ; avec probabilité $\varepsilon$, on tire uniformément dans $\mathcal A(s)$.</li>
+<li>Avec $q_{\pi_k}$, cette mise à jour vérifie la condition d'amélioration dans tous les états : $\sum_a\pi_{k+1}(a\mid s)\,q_{\pi_k}(s,a)\ge v_{\pi_k}(s)$, donc $v_{\pi_{k+1}}(s)\ge v_{\pi_k}(s)$.</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Proposition — amélioration au sein des politiques $\varepsilon$-soft (slide 13)</div>
+Pour une politique $\varepsilon$-soft $\pi$, son amélioration $\varepsilon$-gloutonne $\pi'$ vérifie $\displaystyle\sum_a\pi'(a\mid s)\,q_\pi(s,a)\ge v_\pi(s)$ pour tout $s$. Par le théorème d'amélioration (version stochastique, chapitre 11, §3), $v_{\pi'}\ge v_\pi$.
+</div>
+<details class="proof"><summary>Preuve (slide 13, détaillée)</summary>
+<div class="proof-body">
+<div class="step"><b>① Décomposer $\pi$.</b> Comme $\pi$ est $\varepsilon$-soft, on peut écrire $\pi(a\mid s) = \frac{\varepsilon}{|\mathcal A(s)|}+(1-\varepsilon)\,\eta(a\mid s)$ avec
+$$\eta(a\mid s) := \frac{\pi(a\mid s)-\frac{\varepsilon}{|\mathcal A(s)|}}{1-\varepsilon}\ \ge0,\qquad\sum_a\eta(a\mid s) = \frac{1-\varepsilon}{1-\varepsilon} = 1.$$
+$\eta(\cdot\mid s)$ est donc une loi de probabilité sur les actions (positive grâce à $\pi\ge\varepsilon/|\mathcal A|$).</div>
+<div class="step"><b>② Le membre de gauche.</b> Par définition de $\pi'$, avec $|\mathcal A| = |\mathcal A(s)|$ :
+$$\sum_a\pi'(a\mid s)\,q_\pi(s,a) = \frac{\varepsilon}{|\mathcal A|}\sum_aq_\pi(s,a)+(1-\varepsilon)\max_aq_\pi(s,a).$$</div>
+<div class="step"><b>③ Le maximum est au moins une moyenne.</b> Pour toute loi $\eta$ : $\max_aq_\pi(s,a)\ge\sum_a\eta(a\mid s)\,q_\pi(s,a)$. Donc
+$$\sum_a\pi'(a\mid s)\,q_\pi(s,a)\ \ge\ \frac{\varepsilon}{|\mathcal A|}\sum_aq_\pi(s,a)+(1-\varepsilon)\sum_a\eta(a\mid s)\,q_\pi(s,a).$$</div>
+<div class="step"><b>④ On reconnaît $\pi$.</b> Le membre de droite vaut $\sum_a\big[\frac{\varepsilon}{|\mathcal A|}+(1-\varepsilon)\eta(a\mid s)\big]q_\pi(s,a) = \sum_a\pi(a\mid s)\,q_\pi(s,a) = v_\pi(s)$.</div>
+<div class="step"><b>⑤ Conclusion.</b> L'hypothèse du théorème d'amélioration (stochastique) est vérifiée dans tous les états, donc $v_{\pi'}\ge v_\pi$. Et $\pi'$ est encore $\varepsilon$-soft : toutes ses probabilités valent au moins $\varepsilon/|\mathcal A|$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="mc-soft"></div>
+<div class="box thm"><div class="box-title">Ce qu'on atteint : la meilleure politique $\varepsilon$-soft <span class="hint">hors slides · S&amp;B §5.4</span></div>
+L'égalité $v_{\pi'} = v_\pi$ n'a lieu que si $\pi$ est optimale <b>parmi les politiques $\varepsilon$-soft</b>. Idée de la preuve : on « déplace » l'aléa de la politique dans l'environnement (avec probabilité $\varepsilon$, l'environnement remplace l'action choisie par une action uniforme) ; dans ce nouvel environnement, les politiques $\varepsilon$-soft deviennent des politiques ordinaires, et l'argument du chapitre 11 s'applique. On n'obtient donc pas $\pi_*$, mais la meilleure politique qui continue à explorer. Sur la falaise, elle s'éloigne du précipice : un pas au hasard près du bord coûte trop cher.
+</div>
+<div class="box def"><div class="box-title">Contrôle MC on-policy, première visite, pour politiques $\varepsilon$-soft (slide 14)</div>
+<b>Paramètre :</b> petit $\varepsilon>0$. <b>Initialiser :</b> $\pi\leftarrow$ une politique $\varepsilon$-soft arbitraire ; $Q(s,a)\in\R$ arbitrairement ; $\mathit{Returns}(s,a)\leftarrow$ liste vide, pour tout $s\in\mathcal S$, $a\in\mathcal A(s)$.<br>
+<b>Répéter indéfiniment (pour chaque épisode) :</b>
+<ul>
+<li>Générer un épisode en suivant $\pi$ : $S_0,A_0,R_1,\dots,S_{T-1},A_{T-1},R_T$.</li>
+<li>$G\leftarrow0$. Pour $t = T-1,T-2,\dots,0$ :
+<ul><li>$G\leftarrow\gamma G+R_{t+1}$ ;</li>
+<li>sauf si $(S_t,A_t)$ apparaît dans $S_0,A_0,\dots,S_{t-1},A_{t-1}$ :
+<ul><li>ajouter $G$ à $\mathit{Returns}(S_t,A_t)$ ; $Q(S_t,A_t)\leftarrow\text{average}(\mathit{Returns}(S_t,A_t))$ ;</li>
+<li>$A^*\leftarrow\argmax_aQ(S_t,a)$ (égalités départagées arbitrairement) ;</li>
+<li>pour tout $a\in\mathcal A(S_t)$ : $\pi(a\mid S_t)\leftarrow1-\varepsilon+\varepsilon/|\mathcal A(S_t)|$ si $a = A^*$, $\varepsilon/|\mathcal A(S_t)|$ sinon.</li></ul></li></ul></li>
+</ul>
+Pas de départs exploratoires. Dans l'algorithme, on remplace $q_{\pi_k}$ par son estimation $Q$ et on met la politique à jour après chaque épisode.
+</div>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$\varepsilon$</dt><dd><span class="ty">un compromis</span>Grand : on explore beaucoup mais la politique apprise est loin de $\pi_*$. Petit : proche de $\pi_*$ mais certaines paires sont rarement visitées. On le fait souvent décroître au fil des épisodes.</dd>
+<dt>$\eta$</dt><dd><span class="ty">un outil de preuve</span>Il n'apparaît pas dans l'algorithme ; il sert à écrire $v_\pi$ comme une moyenne qu'on compare au maximum.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Les départs exploratoires sont souvent irréalistes. Comment les retirer ? (slide 11)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>En demandant à la politique d'explorer elle-même : une politique $\varepsilon$-soft donne une probabilité au moins $\varepsilon/|\mathcal A(s)|$ à chaque action, donc toute paire $(s,a)$ dont l'état est visité est essayée infiniment souvent. Il faut alors que l'amélioration reste dans cette classe : la politique gloutonne n'est pas $\varepsilon$-soft, d'où l'amélioration $\varepsilon$-gloutonne. Deux autres solutions : l'apprentissage <b>hors politique</b> (§6), où une politique d'exploration génère les données pour une politique cible gloutonne ; et, avec un simulateur, garder les départs exploratoires.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="off"><span class="num">6</span>Monte Carlo hors politique</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=16" target="_blank">Slides 16–25</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=141" target="_blank">S&amp;B §5.5 Importance Sampling</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=147" target="_blank">S&amp;B §5.6 Incremental Implementation</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=149" target="_blank">S&amp;B §5.7 Off-policy MC Control</a></div>
+<div class="box road"><div class="box-title">Où on en est</div><div class="road-row"><span class="rk ok">Acquis</span><div>Le contrôle on-policy (§5) apprend une politique qui explore, donc sous-optimale.</div></div><div class="road-row"><span class="rk q">Il manque</span><div>Un moyen d'apprendre la politique <b>optimale</b> (gloutonne) tout en agissant avec une politique qui explore.</div></div><div class="road-row"><span class="rk go">Cette partie</span><div>On/off policy ; l'échantillonnage préférentiel (preuves) ; le rapport $\rho$ ; IS ordinaire (sans biais, preuve) et pondéré ; mise à jour incrémentale (preuve) ; contrôle hors politique.</div></div></div>
+<div class="vids"><div class="vids-title">▶ Vidéos<span>en anglais · s'ouvrent sur YouTube</span></div><div class="vids-grid"><a class="vid" href="https://www.youtube.com/watch?v=C3p2wI4RAi8" target="_blank" rel="noopener"><span class="vid-thumb">▶<img src="https://i.ytimg.com/vi/C3p2wI4RAi8/mqdefault.jpg" loading="lazy" alt="" onerror="this.remove()"></span><span class="vid-body"><span class="vid-ch">Mutual Information</span><span class="vid-t" style="display:block">Importance Sampling</span><span class="vid-why" style="display:block">L'identité $\E_p[f] = \E_q[fw]$, la variance, et la version normalisée, avec des animations.</span></span></a></div></div>
+
+<h3 id="off-why">Pourquoi deux politiques</h3>
+<div class="box def"><div class="box-title">Méthodes hors politique (slide 16)</div>
+Dilemme central des méthodes de RL : <b>exploitation</b> (trouver une politique optimale) contre <b>exploration</b> (suivre une politique non optimale mais qui explore).
+<ul>
+<li><b>On-policy</b> : apprendre une politique presque optimale qui explore encore. ✓ simple et plus rapide à converger ; ✗ pas général.</li>
+<li><b>Off-policy</b> : deux politiques. La <b>politique cible</b> $\pi$ apprend à être optimale ; la <b>politique de comportement</b> $b$ sert à explorer. Pourquoi « off » ? L'apprentissage utilise des données issues d'une politique potentiellement différente. ✗ plus lent à converger ; ✓ plus puissant et plus général :
+<ul><li>les méthodes on-policy en sont des cas particuliers ($b = \pi$) ;</li>
+<li>cela couvre l'apprentissage par imitation (à partir de démonstrations d'experts humains).</li></ul></li>
+</ul>
+</div>
+
+<h3 id="is">L'échantillonnage préférentiel</h3>
+<div class="box thm"><div class="box-title">Changer la loi de tirage (slide 17)</div>
+Comment estimer une espérance sous $p$ avec des échantillons d'une autre loi $q$ ? On repondère :
+$$I := \E_{X\sim p}[f(X)] = \int f(x)\,\frac{p(x)}{q(x)}\,q(x)\,dx = \E_{X\sim q}\big[f(X)\,w(X)\big],\qquad w(x) := \frac{p(x)}{q(x)}\ \text{(poids d'importance).}$$
+<ul>
+<li><b>Tirage</b> : on choisit une loi $q$ facile à échantillonner, pour laquelle le rapport $p(x)/q(x)$ se calcule.</li>
+<li><b>Condition de couverture</b> : $p(x)>0\Rightarrow q(x)>0$ ; $q$ doit couvrir le support de $p$.</li>
+<li><b>Correction</b> : on augmente le poids des échantillons où $p(x)>q(x)$ et on diminue celui des échantillons où $p(x)\lt q(x)$.</li>
+</ul>
+</div>
+<details class="proof"><summary>Preuve de l'identité (et rôle de la couverture)</summary>
+<div class="proof-body">
+<div class="step"><b>①</b> Sur l'ensemble $\{q>0\}$, on peut multiplier et diviser par $q(x)$ : $\int_{q>0}f\,p\,dx = \int_{q>0}f\,\frac pq\,q\,dx = \E_q[fw]$.</div>
+<div class="step"><b>②</b> Il reste $\int_{q = 0}f\,p\,dx$, que les échantillons de $q$ ne voient jamais. La couverture ($p>0\Rightarrow q>0$) dit que $p = 0$ sur $\{q = 0\}$ : ce reste est nul et $I = \E_q[fw]$. Sans couverture, l'estimateur ignore une partie de la masse de $p$ et il est biaisé.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box thm"><div class="box-title">Estimateur par échantillonnage préférentiel (slide 18)</div>
+On tire $X_1,\dots,X_N$ indépendamment selon $q$ et on moyenne les observations pondérées :
+$$\hat I_N := \frac1N\sum_{i=1}^Nf(X_i)\,w(X_i)\approx I,\qquad w(X_i) = \frac{p(X_i)}{q(X_i)}.$$
+Sous la condition de couverture et $\E_{X\sim p}[|f(X)|]\lt\infty$ :
+<ul>
+<li><b>Sans biais</b> : $\E[\hat I_N] = I$ pour tout $N$ ; l'estimateur est juste en moyenne.</li>
+<li><b>Consistant</b> : $\hat I_N\to I$ presque sûrement quand $N\to\infty$, par la loi des grands nombres.</li>
+<li><b>Variance</b> : de grands poids peuvent rendre l'estimation instable.</li>
+</ul>
+</div>
+<details class="proof"><summary>Preuve</summary>
+<div class="proof-body">
+<div class="step"><b>① Sans biais.</b> Linéarité, puis l'identité de la slide 17 : $\E[\hat I_N] = \frac1N\sum_i\E_q[f(X_i)w(X_i)] = I$.</div>
+<div class="step"><b>② Consistant.</b> Les $f(X_i)w(X_i)$ sont i.i.d. et intégrables : $\E_q[|fw|] = \E_p[|f|]\lt\infty$ (même calcul que l'identité avec $|f|$). La loi forte des grands nombres donne la convergence presque sûre.</div>
+<div class="step"><b>③ Variance</b> <span class="hint">hors slides</span>. $\mathrm{Var}(\hat I_N) = \frac1N\big(\E_q[f^2w^2]-I^2\big) = \frac1N\Big(\int\frac{f(x)^2p(x)^2}{q(x)}dx-I^2\Big)$. Elle est petite si $q\propto|f|p$ (le meilleur $q$ possible), et peut être <b>infinie</b> si $q$ a des queues plus fines que $p$ : pour deux gaussiennes, dès que $\sigma_q^2\le\sigma_p^2/2$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="mc-is"></div>
+
+<h3 id="off-eval">Évaluer une politique avec les données d'une autre</h3>
+<div class="box def"><div class="box-title">Vue d'ensemble (slide 19)</div>
+Pour une politique cible $\pi$ fixée, on collecte des épisodes sous une politique de comportement $b$ qui couvre $\pi$, et on repondère leurs retours :
+$$v_\pi(s) = \E_b\big[\rho_{t:T-1}G_t\ \big|\ S_t = s\big],$$
+où $\rho_{t:T-1}$ est le rapport de vraisemblance de la trajectoire, de $\pi$ à $b$.
+<ul>
+<li><b>Correction sans modèle</b> : la dynamique s'annule dans le rapport ; seules les probabilités d'action sont nécessaires.</li>
+<li><b>IS ordinaire</b> : moyenne des retours pondérés ; l'estimation est sans biais mais peut avoir une grande variance.</li>
+<li><b>IS pondéré</b> : on normalise les poids pour la stabilité ; l'estimation est en général biaisée pour un nombre fini d'échantillons.</li>
+<li><b>Mise à jour incrémentale</b> : on tient à jour la moyenne pondérée et le poids total sans stocker les retours passés.</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Le rapport d'échantillonnage préférentiel (slide 20)</div>
+Pour un épisode qui se termine au temps $T$, le rapport de vraisemblance de la trajectoire à partir du temps $t$ est
+$$\rho_{t:T-1} := \frac{\prod_{k=t}^{T-1}\pi(A_k\mid S_k)\,p(S_{k+1}\mid S_k,A_k)}{\prod_{k=t}^{T-1}b(A_k\mid S_k)\,p(S_{k+1}\mid S_k,A_k)} = \prod_{k=t}^{T-1}\frac{\pi(A_k\mid S_k)}{b(A_k\mid S_k)},$$
+où $p(s'\mid s,a)$ est la probabilité de transition, la même pour les deux politiques.
+<ul>
+<li><b>Deux politiques</b> : $b$ génère les données ; $\pi$ est la politique dont on veut la valeur.</li>
+<li><b>Correction sans modèle</b> : la dynamique s'annule ; seules les probabilités d'action comptent.</li>
+<li><b>Condition de couverture</b> : $\pi(a\mid s)>0\Rightarrow b(a\mid s)>0$ ; la politique de comportement doit autoriser toute action utilisée par la cible.</li>
+</ul>
+</div>
+<details class="proof"><summary>Preuve : pourquoi la dynamique s'annule</summary>
+<div class="proof-body">
+<div class="step"><b>① Loi de la fin de trajectoire.</b> Sachant $S_t$, sous une politique $\mu$ ($\mu = \pi$ ou $b$), la probabilité de la suite $A_t,S_{t+1},A_{t+1},\dots,S_T$ est le produit (chapitre 10, « loi d'une trajectoire ») $\prod_{k=t}^{T-1}\mu(A_k\mid S_k)\,p(S_{k+1}\mid S_k,A_k)$.</div>
+<div class="step"><b>② Le rapport.</b> On divise la probabilité sous $\pi$ par celle sous $b$ : chaque facteur $p(S_{k+1}\mid S_k,A_k)$ apparaît en haut et en bas (même environnement) et se simplifie. Il reste le produit des rapports d'action, que l'agent connaît puisqu'il connaît ses deux politiques. (Avec les récompenses : même chose avec $p(S_{k+1},R_{k+1}\mid S_k,A_k)$.)</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box def"><div class="box-title">IS ordinaire (slide 21)</div>
+Pour une politique cible $\pi$ fixée, on moyenne $N$ échantillons de première visite indépendants collectés sous $b$ :
+$$\widehat V_N(s) := \frac1N\sum_{i=1}^N\rho^{(i)}G^{(i)}\approx v_\pi(s),$$
+où $G^{(i)}$ est un retour de première visite depuis $s$ et $\rho^{(i)}$ son rapport d'échantillonnage préférentiel.
+<ul>
+<li><b>Sans biais</b> : sous couverture et retours intégrables, $\E_b[\widehat V_N(s)] = \E_b[\rho_{t:T-1}G_t\mid S_t = s] = v_\pi(s)$.</li>
+<li><b>Variance</b> : les produits de rapports de probabilités d'action peuvent donner de très grands poids, surtout pour les longs épisodes.</li>
+</ul>
+</div>
+<div class="box thm"><div class="box-title">Proposition — l'IS ordinaire est sans biais (slide 22)</div>
+Pour $\pi$, $b$ fixées, sous couverture et retours intégrables : $\E_b[\widehat V_N(s)] = \E_b[\rho_{t:T-1}G_t\mid S_t = s] = v_\pi(s)$.
+</div>
+<details class="proof"><summary>Preuve (slide 22)</summary>
+<div class="proof-body">
+<div class="step"><b>① Première égalité : linéarité.</b> Les $N$ échantillons ont tous la loi de $(\rho_{t:T-1},G_t)$ sachant $S_t = s$ sous $b$ (même argument de Markov qu'au §3) :
+$$\E_b[\widehat V_N(s)] = \frac1N\sum_{i=1}^N\E_b\big[\rho^{(i)}G^{(i)}\big] = \E_b\big[\rho_{t:T-1}G_t\ \big|\ S_t = s\big].$$</div>
+<div class="step"><b>② Seconde égalité : changement de loi.</b> Soit $\tau$ une trajectoire future depuis $s$, de retour $G(\tau)$ et de rapport $\rho(\tau) = P_\pi(\tau\mid s)/P_b(\tau\mid s)$. En sommant sur les trajectoires possibles sous $b$ :
+$$\E_b[\rho G\mid S_t = s] = \sum_\tau P_b(\tau\mid s)\,\frac{P_\pi(\tau\mid s)}{P_b(\tau\mid s)}\,G(\tau) = \sum_\tau P_\pi(\tau\mid s)\,G(\tau) = v_\pi(s).$$
+Le facteur $P_b$ se simplifie, et il reste le retour espéré sous la cible. La couverture garantit que les trajectoires possibles sous $\pi$ le sont aussi sous $b$, donc qu'aucun terme de $v_\pi$ ne manque.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box def"><div class="box-title">IS pondéré : normaliser les poids (slide 23)</div>
+Peut-on rendre l'estimation moins sensible aux grands poids ? On estime $v_\pi(s)$ par une moyenne pondérée normalisée des retours de première visite :
+$$V_N(s) := \frac{\sum_{i=1}^NW_iG_i}{C_N}\approx v_\pi(s),\qquad W_i = \rho^{(i)},\ G_i = G^{(i)},\ C_N = \sum_{i=1}^NW_i>0.$$
+<ul>
+<li><b>Poids normalisés</b> : les coefficients $W_i/C_N$ sont positifs et somment à 1.</li>
+<li><b>Biais</b> : en général biaisé pour $N$ fini.</li>
+<li><b>Conditions de consistance</b> : pour $\pi$ fixée, $V_N(s)\to v_\pi(s)$ quand $N\to\infty$ si (i) la couverture est vérifiée et (ii) $\E_\pi[|G_t|\mid S_t = s]\lt\infty$ (retours intégrables).</li>
+<li><b>Stabilité</b> : l'estimation reste dans l'intervalle des retours observés ; la normalisation peut réduire la variance.</li>
+</ul>
+</div>
+<details class="proof"><summary>Preuve : biais, consistance, stabilité <span class="hint">hors slides</span></summary>
+<div class="proof-body">
+<div class="step"><b>① Biais.</b> Pour $N = 1$ (et $W_1>0$) : $V_1 = W_1G_1/W_1 = G_1$, un retour observé sous $b$ (parmi ceux de poids non nul). Son espérance est celle des retours de $b$, pas $v_\pi(s)$ en général. Le biais disparaît quand $N$ grandit.</div>
+<div class="step"><b>② Consistance.</b> On écrit $V_N = \dfrac{\frac1N\sum_iW_iG_i}{\frac1N\sum_iW_i}$. Par la loi des grands nombres, le numérateur tend vers $\E_b[\rho G] = v_\pi(s)$ (slide 22 ; l'intégrabilité vient de (ii)), et le dénominateur vers $\E_b[\rho] = \sum_\tau P_\pi(\tau\mid s) = 1$ (même calcul avec $G = 1$). Le quotient de deux suites convergentes, de limite au dénominateur non nulle, converge vers $v_\pi(s)/1$.</div>
+<div class="step"><b>③ Stabilité.</b> $V_N$ est une combinaison convexe des $G_i$ (coefficients $W_i/C_N\ge0$ de somme 1) : $\min_iG_i\le V_N\le\max_iG_i$, quels que soient les poids. L'IS ordinaire n'a pas cette propriété : un seul poids de $10^6$ peut l'envoyer très loin.</div>
+<div class="qed">∎</div>
+</div></details>
+<div data-scene="mc-offpolicy"></div>
+
+<h3 id="incr">Mise à jour incrémentale et contrôle hors politique</h3>
+<div class="box thm"><div class="box-title">Moyenne pondérée incrémentale (slide 24)</div>
+Comment mettre à jour la moyenne pondérée sans stocker tous les retours passés ? Avec le retour suivant $G_N$ et son poids $W_N$ :
+$$C_N = C_{N-1}+W_N,\qquad V_N = V_{N-1}+\frac{W_N}{C_N}\big(G_N-V_{N-1}\big),$$
+où $C_N$ est le poids total et $V_N$ la moyenne pondérée ; la mise à jour exige $C_N>0$.
+<ul>
+<li><b>Initialisation</b> : $C_0 = 0$, $V_0$ arbitraire ; on saute les échantillons de poids nul.</li>
+<li><b>De $V$ à $Q$</b> : on groupe les retours par $(s,a)$ et on applique la même mise à jour pour estimer $q_\pi(s,a)$ :
+$$C(s,a)\leftarrow C(s,a)+W,\qquad Q(s,a)\leftarrow Q(s,a)+\frac W{C(s,a)}\big[G-Q(s,a)\big],$$
+avec $G = G_t$ pour une visite de $(S_t,A_t) = (s,a)$ et $W = \rho_{t+1:T-1}$, puisque $A_t = a$ est fixée.</li>
+</ul>
+</div>
+<details class="proof"><summary>Preuve (dérivation de la slide 24)</summary>
+<div class="proof-body">
+<div class="step"><b>① Réarranger.</b> Par définition, $C_NV_N = \sum_{i\le N}W_iG_i = C_{N-1}V_{N-1}+W_NG_N$, donc $V_N = (C_{N-1}V_{N-1}+W_NG_N)/C_N$.</div>
+<div class="step"><b>② Faire apparaître $V_{N-1}$.</b> Avec $C_{N-1} = C_N-W_N$ : $V_N = \frac{(C_N-W_N)V_{N-1}+W_NG_N}{C_N} = V_{N-1}+\frac{W_N}{C_N}(G_N-V_{N-1})$. Avec $W_i = 1$, on retrouve la moyenne incrémentale du §2 ($C_N = N$).</div>
+<div class="step"><b>③ Pourquoi $\rho_{t+1:T-1}$ pour $Q$.</b> $q_\pi(s,a)$ conditionne par $A_t = a$ : l'action au temps $t$ n'est pas tirée par la politique, il n'y a rien à corriger pour elle. Seules les actions suivantes, $A_{t+1},\dots,A_{T-1}$, viennent de $b$ au lieu de $\pi$, d'où le produit à partir de $k = t+1$.</div>
+<div class="qed">∎</div>
+</div></details>
+<div class="box def"><div class="box-title">Contrôle MC hors politique, pour estimer $\pi\approx\pi_*$ (slide 25)</div>
+<b>Initialiser</b>, pour tout $s\in\mathcal S$, $a\in\mathcal A(s)$ : $Q(s,a)\in\R$ arbitrairement ; $C(s,a)\leftarrow0$ ; $\pi(s)\leftarrow\argmax_aQ(s,a)$ (égalités départagées de façon cohérente).<br>
+<b>Boucle infinie (pour chaque épisode) :</b>
+<ul>
+<li>$b\leftarrow$ une politique soft quelconque ; générer un épisode avec $b$ : $S_0,A_0,R_1,\dots,S_{T-1},A_{T-1},R_T$.</li>
+<li>$G\leftarrow0$, $W\leftarrow1$. Pour $t = T-1,T-2,\dots,0$ :
+<ul><li>$G\leftarrow\gamma G+R_{t+1}$ ;</li>
+<li>$C(S_t,A_t)\leftarrow C(S_t,A_t)+W$ ;</li>
+<li>$Q(S_t,A_t)\leftarrow Q(S_t,A_t)+\frac W{C(S_t,A_t)}[G-Q(S_t,A_t)]$ ;</li>
+<li>$\pi(S_t)\leftarrow\argmax_aQ(S_t,a)$ (départage cohérent) ;</li>
+<li>si $A_t\ne\pi(S_t)$, sortir de la boucle intérieure (passer à l'épisode suivant) ;</li>
+<li>$W\leftarrow W\,\frac1{b(A_t\mid S_t)}$.</li></ul></li>
+</ul>
+<ul>
+<li><b>Politique cible gloutonne déterministe</b> : $A_t\ne\pi(S_t)$ implique $\pi(A_t\mid S_t) = 0$.</li>
+<li><b>Sortie anticipée</b> : la mise à jour courante de $Q(S_t,A_t)$ utilise $W = \rho_{t+1:T-1}$ ; le pas précédent utiliserait $\rho_{t:T-1} = W\,\frac{\pi(A_t\mid S_t)}{b(A_t\mid S_t)} = 0$. On garde la mise à jour courante et on saute tous les pas antérieurs, dont les poids sont nuls.</li>
+</ul>
+</div>
+<p>Pourquoi $W\leftarrow W/b(A_t\mid S_t)$ et pas $W\cdot\pi(A_t\mid S_t)/b(A_t\mid S_t)$ ? Parce qu'on n'arrive à cette ligne que si $A_t = \pi(S_t)$, et alors $\pi(A_t\mid S_t) = 1$ pour une politique déterministe. Ce même mécanisme est le point faible de la méthode : seule la <b>fin</b> des épisodes, après la dernière action non gloutonne, sert à apprendre ; si les actions non gloutonnes sont fréquentes, l'apprentissage des premiers états est très lent (S&amp;B §5.7). La scène de contrôle du §4 propose aussi ce mode (« off-policy »). Sur la falaise déterministe, elle montre un autre défaut : une action qui boucle (se cogner au mur) peut garder pour toujours une estimation trop bonne, obtenue quand elle était exploratoire ; une fois gloutonne, elle n'apparaît plus jamais dans une fin d'épisode entièrement gloutonne (sortir de la boucle demande une action exploratoire), donc elle n'est plus corrigée. Un peu de hasard dans l'environnement (falaise glissante) suffit à débloquer la situation.</p>
+<details class="objs" open><summary>Les objets en jeu</summary><dl>
+<dt>$b$</dt><dd><span class="ty">soft, quelconque</span>Elle doit seulement couvrir $\pi$. Souvent $\varepsilon$-gloutonne vis-à-vis de $Q$, pour explorer près des bonnes actions ; ce peut être un humain (imitation).</dd>
+<dt>$\rho$, $W$</dt><dd><span class="ty">produits de rapports</span>Ils se calculent sans modèle, mais leur produit sur un long épisode peut être énorme ou nul : c'est la source de la variance.</dd>
+<dt>$C(s,a)$</dt><dd><span class="ty">poids cumulé</span>Joue le rôle du compteur $N$ ; $W/C$ est un pas d'apprentissage qui décroît.</dd>
+</dl></details>
+<div class="box q"><div class="box-title">Comment estimer une espérance sous $p$ avec des échantillons de $q$ ? (slide 17)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>En pondérant chaque échantillon par $w(x) = p(x)/q(x)$ : $\E_p[f] = \E_q[fw]$ dès que $q$ couvre le support de $p$. En RL, « $p$ » est la loi des trajectoires sous la cible $\pi$, « $q$ » celle sous le comportement $b$ ; le poids est $\rho = \prod\pi/b$, calculable sans connaître l'environnement. La qualité de l'estimation dépend de la ressemblance entre $b$ et $\pi$ : plus elles diffèrent, plus les poids sont dispersés.</p></div></details></div>
+<div class="box q"><div class="box-title">Pourquoi les méthodes on-policy sont-elles des cas particuliers des méthodes off-policy ? (slide 16)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>Si $b = \pi$, tous les rapports $\pi(A_k\mid S_k)/b(A_k\mid S_k)$ valent 1, donc $\rho = 1$ : l'IS ordinaire et l'IS pondéré redeviennent la simple moyenne des retours, et la mise à jour incrémentale redevient $Q\leftarrow Q+\frac1N(G-Q)$. Le cadre off-policy contient donc le cadre on-policy ; il est plus général (on peut apprendre d'un expert, d'anciennes politiques, d'un autre agent), au prix d'une variance plus grande et d'une convergence plus lente.</p></div></details></div>
+
+<!-- ===================================================================== -->
+<h2 id="conclusion"><span class="num">7</span>Conclusion</h2>
+<div class="sources"><a class="src slides" href="../Slides/14-mc.pdf#page=27" target="_blank">Slide 27</a><a class="src book" href="../Textbooks/Reinforcement%20Learning-%20An%20Introduction.pdf#page=152" target="_blank">S&amp;B §5.9 Summary</a></div>
+<div class="box def"><div class="box-title">Conclusion (slide 27)</div>
+<ul>
+<li>Hypothèses des méthodes de programmation dynamique (DP) : MDP fini ; dynamique connue.</li>
+<li>Hypothèses des méthodes de Monte Carlo (MC) : MDP fini, en pratique nécessaire pour converger vite.</li>
+<li>Deux méthodes MC : hors politique (off-policy) et sur politique (on-policy).</li>
+<li>Une limite : MC doit attendre la <b>fin de l'épisode</b> pour mettre à jour ses estimations.</li>
+<li>L'apprentissage par <b>différences temporelles</b> (TD) peut mettre à jour après chaque pas, avec la récompense et l'estimation de la valeur de l'état suivant.</li>
+</ul>
+</div>
+<div class="box def"><div class="box-title">DP, MC, et ce qui vient</div>
+<div class="notation-wrap"><table class="notation">
+<thead><tr><th></th><th>programmation dynamique</th><th>Monte Carlo</th><th>TD (prochain cours)</th></tr></thead>
+<tbody>
+<tr><td>modèle $p$</td><td>nécessaire</td><td>inutile (simulations ou expérience)</td><td>inutile</td></tr>
+<tr><td>cible de la mise à jour</td><td>$\E[R+\gamma V(S')]$ exact</td><td>retour complet $G_t$</td><td>$R_{t+1}+\gamma V(S_{t+1})$</td></tr>
+<tr><td>s'appuie sur d'autres estimations ?</td><td>oui (<i>bootstrap</i>)</td><td>non</td><td>oui</td></tr>
+<tr><td>quand met-on à jour ?</td><td>balayages</td><td>fin d'épisode</td><td>chaque pas</td></tr>
+<tr><td>biais / variance</td><td>exact</td><td>sans biais, variance élevée</td><td>biaisé, variance plus faible</td></tr>
+</tbody></table></div>
+</div>
+<div class="box q"><div class="box-title">Comment estimer des valeurs à partir de l'expérience quand la dynamique est inconnue ? (slide 3)</div>
+<details class="proof"><summary>Réponse</summary><div class="proof-body"><p>En remplaçant les espérances par des moyennes. Une valeur est le retour <b>espéré</b> ; Monte Carlo joue des épisodes, calcule le retour réellement obtenu après chaque visite, et moyenne. La loi des grands nombres garantit la convergence si les épisodes sont indépendants et que tout ce qu'on veut estimer est visité assez souvent, ce qui pose la question de l'exploration (§4–5). TD fera la même chose avec un seul pas observé plus l'estimation courante de la suite.</p></div></details></div>
+
+<h2 id="summary"><span class="num">8</span>Résumé</h2>
+<div class="box thm"><div class="box-title">Tout le chapitre en une chaîne</div>
+$$\underbrace{\E[X]\approx\tfrac1n\textstyle\sum x_i}_{\text{§2}}\to\underbrace{Q(s,a) = \text{moyenne des }G\text{ de 1re visite}}_{\text{§3}}\to\underbrace{\pi(s) = \argmax_aQ(s,a)\ (\text{ES})}_{\text{§4}}\to\underbrace{\pi\ \varepsilon\text{-gloutonne}}_{\text{§5}}\to\underbrace{\rho = \textstyle\prod\pi/b,\ V\leftarrow V+\frac WC(G-V)}_{\text{§6}}$$
+</div>
+<div class="box def"><div class="box-title">Les formules à retenir</div>
+$$G\leftarrow\gamma G+R_{t+1},\qquad\sum_a\pi'(a\mid s)q_\pi(s,a) = \tfrac{\varepsilon}{|\mathcal A|}\textstyle\sum_aq_\pi+(1-\varepsilon)\max_aq_\pi\ \ge\ v_\pi(s),$$
+$$\E_p[f] = \E_q\Big[f\,\frac pq\Big],\qquad\rho_{t:T-1} = \prod_{k=t}^{T-1}\frac{\pi(A_k\mid S_k)}{b(A_k\mid S_k)},\qquad\widehat V_N = \frac{\sum\rho_iG_i}N,\qquad V_N = \frac{\sum\rho_iG_i}{\sum\rho_i}.$$
+</div>
+<hr>
+<p class="c-dim" style="font-size:13px">Pour s'entraîner : <a href="exercises.html">exercices à trous</a> (filtre « 12 · RL : Monte Carlo »).</p>
+
+</div></main>
+</div>
+
+<script src="lib/katex/katex.min.js"></script>
+<script src="lib/katex/contrib/auto-render.min.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="js/core/math.js"></script>
+<script src="js/core/plot2d.js"></script>
+<script src="js/core/scene3d.js"></script>
+<script src="js/core/ui.js"></script>
+<script src="js/rl/r0-common.js"></script>
+<script src="js/dp/d0-common.js"></script>
+<script src="js/mc/m0-common.js"></script>
+<script src="js/mc/m1-pred.js"></script>
+<script src="js/mc/m2-control.js"></script>
+<script src="js/mc/m3-off.js"></script>
+<script>ML.page.boot();</script>
+</body>
+</html>
