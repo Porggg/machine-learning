@@ -1,4 +1,4 @@
-/* Exercices à trous sur les devoirs HW1–HW10, format « sujet d'examen ».
+/* Exercices à trous sur les devoirs HW1–HW11, format « sujet d'examen ».
    Chaque exercice est autonome : cadre et données sont dans l'énoncé (aucune référence au sujet du devoir). */
 (function (ML) {
   'use strict';
@@ -666,5 +666,53 @@ On l'écrit pour $\theta'$ et pour $\theta^{(t)}$ (où $p_{\theta^{(t)}}(z\mid x
 <p><b>Calcul.</b> $q^{(0)}(z = 0) = \blank{a}$ ; $Q(A;A) = \blank{b}$, $Q(B;A) = \blank{c}$ ; $\mathcal L(A) = \blank{d}$, $\mathcal L(B) = \blank{e}$. L'étape M choisit donc $\theta^{(1)} = $ [[f]], bien que $\mathcal L(B)>\mathcal L(A)$.</p>`,
     blanks: { a: { kind: 'num', ans: 0.5 }, b: { kind: 'num', ans: Math.log(1 / 4) }, c: { kind: 'num', ans: Math.log(3 / 16) }, d: { kind: 'num', ans: Math.log(1 / 2) }, e: { kind: 'num', ans: Math.log(5 / 8) },
       f: { kind: 'word', ans: ['A'], tex: 'A' } } }, H),
+
+  // ------------------------------------------------------------------ HW11
+  Object.assign({ id: 'h11a', ch: 10, title: 'La machine : $v_\\pi(s)$ par l\'équation de Bellman', src: 'HW11 1.(1)',
+    text: R`<p class="hyp"><b>Données.</b> Deux états $s$ et $s_{\text{term}}$ (terminal, valeur 0), $\gamma = \frac12$. En $s$ : « Run » rapporte 2 et laisse en $s$ ; « Shut down » rapporte 3 et mène en $s_{\text{term}}$ (transitions déterministes). La politique $\pi$ choisit chaque action avec probabilité $\frac12$.</p>
+<p><b>Calcul.</b> L'équation de Bellman en $s$ s'écrit
+$$v_\pi(s) = \tfrac12\big[2+\tfrac12v_\pi(s)\big]+\tfrac12\big[\blank{a}+\tfrac12\cdot\blank{b}\big],$$
+d'où $v_\pi(s) = \blank{c}$. Vérification : $q_\pi(s,\text{Run}) = \blank{d}$, $q_\pi(s,\text{Shut down}) = 3$, et leur moyenne redonne $v_\pi(s)$.</p>`,
+    blanks: { a: { kind: 'num', ans: 3, tol: 0 }, b: { kind: 'num', ans: 0, tol: 0 }, c: { kind: 'num', ans: 10 / 3 }, d: { kind: 'num', ans: 11 / 3 } } }, H),
+
+  Object.assign({ id: 'h11b', ch: 10, title: 'La machine : $v_*(s)$ et l\'action optimale', src: 'HW11 1.(2)',
+    text: R`<p class="hyp"><b>Données.</b> La même machine : $\gamma = \frac12$, Run (récompense 2, reste en $s$), Shut down (récompense 3, terminal de valeur 0).</p>
+<p><b>Calcul.</b> L'équation d'optimalité est $v_*(s) = \max\{2+\frac12v_*(s),\ 3\}$. Si Run atteint le max, $v_*(s) = \blank{a}$, ce qui est cohérent car cette valeur est $\ge\blank{b}$. Si Shut down atteint le max, $v_*(s) = 3$, mais il faudrait $3\ge\blank{c}$ : impossible. Donc $v_*(s) = \blank{a}$ et l'action optimale est [[d]].</p>`,
+    blanks: { a: { kind: 'num', ans: 4, tol: 0 }, b: { kind: 'num', ans: 3, tol: 0 }, c: { kind: 'num', ans: 3.5 }, d: { kind: 'word', ans: ['Run', 'tourner', 'faire tourner'], tex: 'Run' } } }, H),
+
+  Object.assign({ id: 'h11c', ch: 10, title: 'De l\'équation d\'optimalité à l\'équation d\'espérance', src: 'HW11 2.(1)–(2)',
+    text: R`<p class="hyp"><b>Cadre.</b> MDP fini, récompenses bornées, $0\le\gamma\lt1$, politique stationnaire $\pi$ quelconque. La preuve de Bellman d'optimalité fixe $a$, moyenne sur $(s',r)$, puis prend $\max_a$.</p>
+<p class="claim"><b>Proposition.</b> $v_\pi(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$.</p>
+<p><b>Preuve.</b></p>
+$$\begin{aligned}
+q_\pi(s,a) &= \E_\pi[R_{t+1}+\gamma G_{t+1}\mid S_t = s,A_t = a] = \sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,\blank{a}\big] &&\text{(i)}\\
+v_\pi(s) &= \sum_a\blank{b}\;q_\pi(s,a) &&\text{(ii)}
+\end{aligned}$$
+<p>(i) : espérance totale sur l'issue $(s',r)$, puis la propriété de [[c]] : sachant $S_{t+1} = s'$, la suite ne dépend plus du passé. (ii) : espérance totale sur $A_t$. On substitue (i) dans (ii). Là où la preuve d'optimalité prenait $\blank{d}$, on fait ici une [[e]] pondérée par $\pi$. $\square$</p>`,
+    blanks: {
+      a: { kind: 'expr', ans: ["v_\\pi(s')", "v_pi(s')", "v_π(s')"], tex: R`v_\pi(s')` },
+      b: { kind: 'expr', ans: [R`\pi(a\mid s)`, 'pi(a|s)', 'π(a|s)'], tex: R`\pi(a\mid s)` },
+      c: { kind: 'word', ans: ['markov'], tex: 'Markov' },
+      d: { kind: 'expr', ans: [R`\max_a`, 'max_a', 'max'], tex: R`\max_a` },
+      e: { kind: 'word', ans: ['moyenne', 'average', 'mean', 'somme', 'sum'], tex: 'moyenne' },
+    } }, H),
+
+  Object.assign({ id: 'h11d', ch: 10, title: 'Une machine quelconque : $v_\\pi$, $v_*$ et le seuil de $\\gamma$', src: 'HW11 1 (variante)',
+    gen: r => {
+      const g = ML.EX.hw11.mach(r);
+      return { text: R`<p class="hyp"><b>Données.</b> Comme au HW11, mais « Run » rapporte $${g.r1}$ (reste en $s$), « Shut down » rapporte $${g.r2}$ (terminal, valeur 0), $\gamma = ${g.g}$ et $\pi$ choisit chaque action avec probabilité $\frac12$.</p>
+<p><b>Calcul.</b> $v_\pi(s) = \blank{a}$ ; $v_*(s) = \max\big(\frac{${g.r1}}{1-\gamma},\ ${g.r2}\big) = \blank{b}$, et l'action optimale est [[c]].</p>`,
+        blanks: { a: { kind: 'num', ans: g.vpi }, b: { kind: 'num', ans: g.vst }, c: { kind: 'word', ans: [g.best], tex: g.best } } };
+    } }, H),
   );
+  ML.EX.hw11 = {
+    mach: r => {
+      for (;;) {
+        const r1 = [1, 2, 3][r.int(3)], r2 = 2 + r.int(6), g = [0.5, 0.75, 0.9][r.int(3)];
+        const vpi = (r1 / 2 + r2 / 2) / (1 - g / 2), run = r1 / (1 - g), vst = Math.max(run, r2);
+        if (Math.abs(run - r2) < 0.2) continue;
+        return { r1, r2, g, vpi, vst, best: run > r2 ? 'Run' : 'Shut down' };
+      }
+    },
+  };
 })(window.ML);

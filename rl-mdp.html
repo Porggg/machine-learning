@@ -23,6 +23,8 @@
     <a href="transformers.html">8 · Transformers</a>
     <a href="kmeans.html">9 · k-means &amp; EM</a>
     <a href="rl-mdp.html" class="active">10 · RL : MDP</a>
+    <a href="rl-dp.html">11 · RL : PI / VI</a>
+    <a href="rl-mc.html">12 · RL : Monte Carlo</a>
     <a href="exercises.html">Entraînement</a>
     <a class="local-only" href="homework.html">Devoirs</a>
   </nav>
@@ -540,7 +542,7 @@ $$\to\ \underbrace{v_* = \max_\pi v_\pi,\ \exists\,\pi_*\ \text{pour tous les é
 <div class="box q"><div class="box-title">Que faire si le modèle $p$ n'est pas connu ?</div>
 <details class="proof"><summary>Réponse</summary><div class="proof-body"><p>C'est le cas le plus courant en RL, et le sujet des cours suivants. On ne peut plus calculer $\sum_{s',r}p(s',r\mid s,a)[\cdots]$, mais on peut l'<b>estimer</b> par des moyennes sur des transitions observées, comme dans les simulations de ce chapitre (le noyau du §3, les retours du §5). Les méthodes de <b>Monte Carlo</b> moyennent des retours complets $G_t$ ; les méthodes de <b>différences temporelles</b> (TD, Q-learning) utilisent un pas observé $R_{t+1}+\gamma\,v(S_{t+1})$ à la place de l'espérance. L'<b>optimisation de la politique</b> paramètre directement $\pi$ et suit le gradient du retour espéré.</p></div></details></div>
 <hr>
-<p class="c-dim" style="font-size:13px">Pour s'entraîner : <a href="exercises.html">exercices à trous</a> (filtre « 10 · RL : MDP »).</p>
+<p class="c-dim" style="font-size:13px">Pour s'entraîner : <a href="exercises.html">exercices à trous</a> (filtre « 10 · RL : MDP ») et le <a class="local-only" href="homework.html#hw11">HW11</a>. Suite : <a href="rl-dp.html">chapitre 11, itération de la politique et de la valeur</a>.</p>
 
 </div></main>
 </div>

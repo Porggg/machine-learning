@@ -22,6 +22,8 @@
     <a href="transformers.html">8 · Transformers</a>
     <a href="kmeans.html">9 · k-means &amp; EM</a>
     <a href="rl-mdp.html">10 · RL : MDP</a>
+    <a href="rl-dp.html">11 · RL : PI / VI</a>
+    <a href="rl-mc.html">12 · RL : Monte Carlo</a>
     <a href="exercises.html">Entraînement</a>
     <a class="local-only" href="homework.html">Devoirs</a>
   </nav>
@@ -119,18 +121,34 @@
       <p>Boucle agent–environnement, MDP fini et propriété de Markov, noyau $p(s',r\mid s,a)$ et récompenses espérées (preuves), politique, retour actualisé (récurrence, borne $R_{\max}/(1-\gamma)$), $v_\pi$ et $q_\pi$, théorème d'optimalité, politique gloutonne, équation d'optimalité de Bellman (preuve). Robot recycleur et gridworld. <b>6 scènes.</b></p>
     </div>
   </a>
+  <a class="card" href="rl-dp.html">
+    <canvas data-thumb="dp"></canvas>
+    <div class="card-body">
+      <div class="meta">Slides du 19/11 · Sutton &amp; Barto ch. 4 · HW11</div>
+      <h3>11 · RL : itération de la politique et de la valeur</h3>
+      <p>Programmation dynamique avec modèle connu : évaluation itérative ($T_\pi$ contraction, preuve), théorème d'amélioration (preuve de la slide 10), politique gloutonne strictement meilleure sauf à l'optimum, itération de la politique (arrêt en temps fini), itération de la valeur (convergence, borne d'arrêt $\frac{\gamma}{1-\gamma}\theta$), GPI. Grilles de S&amp;B, robot recycleur, problème du parieur. <b>6 scènes.</b></p>
+    </div>
+  </a>
+  <a class="card" href="rl-mc.html">
+    <canvas data-thumb="mc"></canvas>
+    <div class="card-body">
+      <div class="meta">Cours MC · 26/11 · Sutton &amp; Barto ch. 5</div>
+      <h3>12 · RL : méthodes de Monte Carlo</h3>
+      <p>Moyennes de retours et loi des grands nombres (preuve), évaluation première visite, blackjack en 3D, MC ES, politiques $\varepsilon$-soft et preuve de l'amélioration $\varepsilon$-gloutonne, échantillonnage préférentiel (preuves), IS ordinaire contre pondéré (variance infinie), mise à jour incrémentale, contrôle hors politique sur une falaise. <b>7 scènes.</b></p>
+    </div>
+  </a>
   <a class="card" href="exercises.html">
     <canvas data-thumb="quiz"></canvas>
     <div class="card-body">
       <div class="meta">Définitions · dérivations · calculs</div>
       <h3>Entraînement (textes à trous)</h3>
-      <p>219 exercices en anglais (ou en français), présentés comme un sujet d'examen (énoncé, preuve à trous, cases numérotées) : démonstrations du cours, définitions, questions sur les devoirs HW1–HW10, calculs à valeurs aléatoires. Réponses libres en LaTeX ou texte, corrigés détaillés, progression enregistrée.</p>
+      <p>253 exercices en anglais (ou en français), présentés comme un sujet d'examen (énoncé, preuve à trous, cases numérotées) : démonstrations du cours, définitions, questions sur les devoirs HW1–HW11, calculs à valeurs aléatoires. Réponses libres en LaTeX ou texte, corrigés détaillés, progression enregistrée.</p>
     </div>
   </a>
   <a class="card local-only" href="homework.html">
     <canvas data-thumb="hw"></canvas>
     <div class="card-body">
-      <div class="meta">HW8–HW10 à rendre les 13, 15 et 17/11 · corrigés HW1 à HW10</div>
+      <div class="meta">HW11 à rendre le 28/11 · corrigés HW1 à HW11</div>
       <h3>Devoirs maison</h3>
       <p>Énoncés reformulés, indices progressifs, corrigés détaillés et expériences du HW1, Newton du HW2, SVM du HW3 et validation croisée du HW4 et softmax stable du HW5 reproduits dans le navigateur, énoncés et corrigés en français ou en anglais.</p>
     </div>
@@ -178,8 +196,8 @@
     ['20', '11/12', 'Exam 2 — k-means, EM, VAE, Transformers (pas de PCA)', '', [], 'exam'],
     ['21', '11/17', 'RL — MDP I', '', [['S&B ch. 3', RL + '#page=67']], 'todo', 'rl-mdp.html'],
     ['22', '11/19', 'RL — MDP II', 'HW12', [['S&B ch. 3', RL + '#page=67']], 'todo'],
-    ['23', '11/24', 'RL — PI/VI', 'HW13 : value iteration', [['RL ch. 4', RL]], 'todo'],
-    ['24', '11/26', 'RL — MC', 'HW14', [['RL ch. 5', RL]], 'todo'],
+    ['23', '11/24', 'RL — PI/VI (slides datées du 19/11)', 'HW13 : value iteration', [['RL ch. 4', RL + '#page=103']], 'todo', 'rl-dp.html'],
+    ['24', '11/26', 'RL — MC', 'HW14', [['RL ch. 5', RL + '#page=127']], 'todo', 'rl-mc.html'],
     ['25', '12/1', 'RL — TD', 'HW15', [['RL ch. 6', RL]], 'todo'],
     ['26', '12/8', 'RL — Policy Optimization I', '', [['RL ch. 13', RL]], 'todo'],
     ['27', '12/10', 'RL — Policy Optimization II', 'HW16', [], 'todo'],
@@ -277,12 +295,37 @@
       p.tex('rl1', 0.6, 0.6, 'v_* = \\max_a q_*', { color: '#ddd', anchor: 'left', size: 15 });
       p.tex('rl2', 0.6, -0.5, '\\pi_* = \\argmax_a q_*', { color: C.yellow, anchor: 'left', size: 15 });
     },
+    dp: (() => {
+      // itération de la valeur sur la grille 4×4 de S&B (−1 par pas, coins terminaux) : les balayages v_0 … v_6 défilent
+      const V = [new Array(16).fill(0)], term = i => i === 0 || i === 15, nb = (i, d) => { const r = Math.floor(i / 4) + [-1, 1, 0, 0][d], c = i % 4 + [0, 0, 1, -1][d]; return r < 0 || r > 3 || c < 0 || c > 3 ? i : 4 * r + c; };
+      for (let k = 0; k < 6; k++) { const v = V[k]; V.push(v.map((_, i) => (term(i) ? 0 : Math.max(...[0, 1, 2, 3].map(d => -1 + v[nb(i, d)]))))); }
+      return (p, t) => {
+        const k = Math.floor(t * 0.9) % 8, v = V[Math.min(k, 6)], s = 0.82, x0 = -3.3, y0 = 1.7;
+        for (let i = 0; i < 16; i++) {
+          const r = Math.floor(i / 4), c = i % 4, x = x0 + c * s, y = y0 - r * s;
+          p.rect(x, y - s, x + s, y, { color: '#000', width: 1.5, fill: term(i) ? '#2b2b2b' : M.rgbToHex(M.divRgb(v[i] / 4).map(z => z * 0.6)), fillAlpha: 1 });
+          if (!term(i)) { const best = [0, 1, 2, 3].filter(d => -1 + v[nb(i, d)] >= Math.max(...[0, 1, 2, 3].map(e => -1 + v[nb(i, e)])) - 1e-9); best.forEach(d => p.arrow(x + s / 2, y - s / 2, x + s / 2 + [0, 0, 0.25, -0.25][d], y - s / 2 + [0.25, -0.25, 0, 0][d], { color: '#fff', width: 1.4, head: 5, alpha: 0.8 })); }
+        }
+        p.tex('dp1', 0.4, 0.7, 'v_{k+1} = T_*v_k', { color: '#ddd', anchor: 'left', size: 15 });
+        p.tex('dp2', 0.4, -0.4, `k = ${Math.min(k, 6)}`, { color: C.yellow, anchor: 'left', size: 16 });
+      };
+    })(),
+    mc: (() => {
+      // moyennes empiriques de retours qui convergent vers la valeur (lignes) ; un épisode qui avance
+      const R = M.rng(4), runs = M.range(7).map(() => { let s = 0; return M.range(160).map(n => { s += -1.2 + 2.2 * (R.u() + R.u() + R.u() - 1.5); return s / (n + 1); }); });
+      return (p, t) => {
+        const N = Math.min(160, Math.floor(20 + (t * 30) % 180));
+        p.hline(-1.2, { color: '#fff', width: 1.2, dash: [5, 4] });
+        runs.forEach((r, k) => p.polyline(r.slice(0, N).map((v, n) => [-3.3 + 6.6 * n / 160, Math.max(-2.1, Math.min(2.1, v))]), { color: k ? C.blue : C.yellow, width: k ? 1.2 : 2.4, alpha: k ? 0.5 : 1 }));
+        p.tex('mc1', -3.2, 1.75, 'Q(s,a) = \\frac1N\\textstyle\\sum_iG^{(i)}', { color: '#ddd', anchor: 'left', size: 15 });
+      };
+    })(),
     hw: (p, t) => {
       const w = [0.1, 11.8, -33.5, 21.9]; // cubique proche de sin 2πx sur [0,1], remis à l'échelle
       p.fn(x => Math.sin(Math.PI * (x + 3.5) / 3.5) * 1.6, { color: C.green, width: 2 });
       const k = 0.5 + 0.5 * Math.sin(t);
       p.fn(x => { const u = (x + 3.5) / 7; return 1.6 * (w[0] + w[1] * u + w[2] * u * u + w[3] * u ** 3) * (0.3 + 0.7 * k); }, { color: C.yellow, width: 3 });
-      p.tex('hw', -3.3, 1.8, '\\text{HW1 – HW10}', { color: '#ddd', anchor: 'left', size: 16 });
+      p.tex('hw', -3.3, 1.8, '\\text{HW1 – HW11}', { color: '#ddd', anchor: 'left', size: 16 });
     },
     quiz: (p, t) => {
       p.tex('q', 0, 0.7, '\\bw_{\\text{ridge}} = \\big(\\;\\underline{\\qquad}\\; + \\bPhi\\T\\bPhi\\big)^{-1}\\bPhi\\T\\by', { color: '#ddd', size: 17 });

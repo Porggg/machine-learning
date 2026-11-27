@@ -449,5 +449,35 @@ Write it for $\theta'$ and for $\theta^{(t)}$ (where $p_{\theta^{(t)}}(z\mid x) 
     text: R`<p class="hyp"><b>Data.</b> $\theta\in\{A,B\}$, $x,z\in\{0,1\}$, we observe $x = 1$. $p_A(1,0) = p_A(1,1) = \frac14$; $p_B(1,0) = \frac9{16}$, $p_B(1,1) = \frac1{16}$. Start $\theta^{(0)} = A$; $Q(\theta;A) = \sum_zq^{(0)}(z)\ln p_\theta(1,z)$.</p>
 <p><b>Computation.</b> $q^{(0)}(z = 0) = \blank{a}$; $Q(A;A) = \blank{b}$, $Q(B;A) = \blank{c}$; $\mathcal L(A) = \blank{d}$, $\mathcal L(B) = \blank{e}$. The M-step therefore picks $\theta^{(1)} = $ [[f]], although $\mathcal L(B)>\mathcal L(A)$.</p>`,
     words: { f: { ans: ['A'], tex: 'A' } } },
+
+  // ------------------------------------------------------------------ HW11
+  h11a: { title: 'The machine: $v_\\pi(s)$ from the Bellman equation',
+    text: R`<p class="hyp"><b>Data.</b> Two states $s$ and $s_{\text{term}}$ (terminal, value 0), $\gamma = \frac12$. In $s$: "Run" yields 2 and stays in $s$; "Shut down" yields 3 and leads to $s_{\text{term}}$ (deterministic transitions). Policy $\pi$ chooses each action with probability $\frac12$.</p>
+<p><b>Computation.</b> The Bellman equation at $s$ reads
+$$v_\pi(s) = \tfrac12\big[2+\tfrac12v_\pi(s)\big]+\tfrac12\big[\blank{a}+\tfrac12\cdot\blank{b}\big],$$
+hence $v_\pi(s) = \blank{c}$. Check: $q_\pi(s,\text{Run}) = \blank{d}$, $q_\pi(s,\text{Shut down}) = 3$, and their average gives back $v_\pi(s)$.</p>` },
+
+  h11b: { title: 'The machine: $v_*(s)$ and the optimal action',
+    text: R`<p class="hyp"><b>Data.</b> The same machine: $\gamma = \frac12$, Run (reward 2, stays in $s$), Shut down (reward 3, terminal with value 0).</p>
+<p><b>Computation.</b> The optimality equation is $v_*(s) = \max\{2+\frac12v_*(s),\ 3\}$. If Run attains the max, $v_*(s) = \blank{a}$, which is consistent since this value is $\ge\blank{b}$. If Shut down attains the max, $v_*(s) = 3$, but we would need $3\ge\blank{c}$: impossible. Hence $v_*(s) = \blank{a}$ and the optimal action is [[d]].</p>`,
+    words: { d: { ans: ['Run'], tex: 'Run' } } },
+
+  h11c: { title: 'From the optimality equation to the expectation equation',
+    text: R`<p class="hyp"><b>Setup.</b> Finite MDP, bounded rewards, $0\le\gamma\lt1$, arbitrary stationary policy $\pi$. The proof of Bellman optimality fixes $a$, averages over $(s',r)$, then takes $\max_a$.</p>
+<p class="claim"><b>Proposition.</b> $v_\pi(s) = \sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$.</p>
+<p><b>Proof.</b></p>
+$$\begin{aligned}
+q_\pi(s,a) &= \E_\pi[R_{t+1}+\gamma G_{t+1}\mid S_t = s,A_t = a] = \sum_{s',r}p(s',r\mid s,a)\big[r+\gamma\,\blank{a}\big] &&\text{(i)}\\
+v_\pi(s) &= \sum_a\blank{b}\;q_\pi(s,a) &&\text{(ii)}
+\end{aligned}$$
+<p>(i): total expectation over the outcome $(s',r)$, then the [[c]] property: given $S_{t+1} = s'$, the future no longer depends on the past. (ii): total expectation over $A_t$. Substitute (i) into (ii). Where the optimality proof took $\blank{d}$, we take here a $\pi$-weighted [[e]]. $\square$</p>`,
+    words: { c: { ans: ['markov'], tex: 'Markov' }, e: { ans: ['average', 'mean', 'sum', 'moyenne'], tex: 'average' } } },
+
+  h11d: { title: 'A general machine: $v_\\pi$, $v_*$ and the threshold on $\\gamma$',
+    gen: r => {
+      const g = ML.EX.hw11.mach(r);
+      return { text: R`<p class="hyp"><b>Data.</b> As in HW11, but "Run" yields $${g.r1}$ (stays in $s$), "Shut down" yields $${g.r2}$ (terminal, value 0), $\gamma = ${g.g}$ and $\pi$ chooses each action with probability $\frac12$.</p>
+<p><b>Computation.</b> $v_\pi(s) = \blank{a}$; $v_*(s) = \max\big(\frac{${g.r1}}{1-\gamma},\ ${g.r2}\big) = \blank{b}$, and the optimal action is [[c]].</p>` };
+    } },
   });
 })(window.ML);
