@@ -1,4 +1,4 @@
-/* Exercices à trous sur les devoirs HW1–HW11, format « sujet d'examen ».
+/* Exercices à trous sur les devoirs HW1–HW12, format « sujet d'examen ».
    Chaque exercice est autonome : cadre et données sont dans l'énoncé (aucune référence au sujet du devoir). */
 (function (ML) {
   'use strict';
@@ -704,7 +704,57 @@ v_\pi(s) &= \sum_a\blank{b}\;q_\pi(s,a) &&\text{(ii)}
 <p><b>Calcul.</b> $v_\pi(s) = \blank{a}$ ; $v_*(s) = \max\big(\frac{${g.r1}}{1-\gamma},\ ${g.r2}\big) = \blank{b}$, et l'action optimale est [[c]].</p>`,
         blanks: { a: { kind: 'num', ans: g.vpi }, b: { kind: 'num', ans: g.vst }, c: { kind: 'word', ans: [g.best], tex: g.best } } };
     } }, H),
+
+  // ------------------------------------------------------------------ HW12
+  Object.assign({ id: 'h12a', ch: 11, title: 'Un pas d\'itération de la politique à la main', src: 'HW12 1.(2)',
+    text: R`<p class="hyp"><b>Données.</b> MDP déterministe, $\gamma = \frac12$. En $s_1$ : $a$ (récompense 1, reste en $s_1$), $b$ (récompense 1, vers $s_2$). En $s_2$ : $a$ (récompense 0, vers $s_1$), $b$ (récompense 2, reste en $s_2$). Départ $\pi_0 = (a,a)$, amélioration gloutonne qui garde l'action courante en cas d'égalité.</p>
+<p><b>Calcul.</b> $v_{\pi_0}(s_1) = \blank{a}$, $v_{\pi_0}(s_2) = \blank{b}$ ; $q_{\pi_0}(s_2,b) = \blank{c}$, donc $\pi_1(s_2) = $ [[d]] ($\pi_1(s_1) = a$). Puis $v_{\pi_1}(s_2) = \blank{e}$, $v_{\pi_1}(s_1) = 2$, et $(T_*v_{\pi_1})(s_1) = \blank{f}$ : l'équation d'optimalité n'est pas vérifiée, $\pi_1$ n'est pas optimale.</p>`,
+    blanks: { a: { kind: 'num', ans: 2, tol: 0 }, b: { kind: 'num', ans: 1, tol: 0 }, c: { kind: 'num', ans: 2.5, tol: 0 }, d: { kind: 'word', ans: ['b'], tex: 'b' }, e: { kind: 'num', ans: 4, tol: 0 }, f: { kind: 'num', ans: 3, tol: 0 } } }, H),
+
+  Object.assign({ id: 'h12b', ch: 11, title: 'L\'amélioration gloutonne avec la règle de départage', src: 'HW12 1.(1)',
+    text: R`<p class="hyp"><b>Cadre.</b> MDP fini, $0\lt\gamma\lt1$, politiques déterministes ; $\pi'(s)\in\argmax_aq_\pi(s,a)$, en gardant $\pi'(s) = \pi(s)$ quand $\pi(s)$ maximise.</p>
+<p class="claim"><b>Proposition.</b> $v_{\pi'}\ge v_\pi$, avec inégalité stricte quelque part si $\pi'\ne\pi$ ; si $\pi' = \pi$, $\pi$ est optimale.</p>
+<p><b>Preuve.</b> $(T_{\pi'}v_\pi)(s) = \max_aq_\pi(s,a)\ge q_\pi(s,\pi(s)) = \blank{a}$. Comme $T_{\pi'}$ est [[b]], on en déduit $T_{\pi'}^kv_\pi\ge\dots\ge T_{\pi'}v_\pi\ge v_\pi$, et à la limite $\blank{c}\ge T_{\pi'}v_\pi\ge v_\pi$. Si $\pi'(s)\ne\pi(s)$, la règle de départage dit que $\pi(s)$ ne [[d]] pas $q_\pi(s,\cdot)$ : l'inégalité est stricte en $s$. Si $\pi' = \pi$, alors $v_\pi = \blank{e}\,v_\pi$, donc $v_\pi = v_*$ par unicité du point fixe. $\square$</p>`,
+    blanks: {
+      a: { kind: 'expr', ans: [R`v_\pi(s)`, 'v_pi(s)', 'v_π(s)'], tex: R`v_\pi(s)` },
+      b: { kind: 'word', ans: ['monotone', 'croissant', 'monotonic'], tex: 'monotone' },
+      c: { kind: 'expr', ans: [R`v_{\pi'}`, "v_pi'", "v_{pi'}", "v_π'"], tex: R`v_{\pi'}` },
+      d: { kind: 'word', ans: ['maximise', 'maximize', 'maximizes', 'maximise pas'], tex: 'maximise' },
+      e: { kind: 'expr', ans: ['T_*', 'T*', 'T_{*}'], tex: 'T_*' },
+    } }, H),
+
+  Object.assign({ id: 'h12c', ch: 11, title: 'Résidu de Bellman et qualité de la politique gloutonne', src: 'HW12 2.(2)',
+    text: R`<p class="hyp"><b>Cadre.</b> $\delta(v) = \|T_*v-v\|_\infty$ ; $\pi_v$ gloutonne vis-à-vis de $v$ ; $T_\pi$, $T_*$ sont des $\gamma$-contractions.</p>
+<p class="claim"><b>Proposition.</b> $\|v-v_*\|_\infty\le\frac{\delta(v)}{1-\gamma}$ et $\|v_*-v_{\pi_v}\|_\infty\le\frac{2\gamma}{(1-\gamma)^2}\delta(v)$.</p>
+<p><b>Preuve.</b></p>
+$$\begin{aligned}
+\|v-v_*\|_\infty&\le\|v-T_*v\|_\infty+\|T_*v-T_*v_*\|_\infty\le\delta(v)+\blank{a} &&\text{(i)}\\
+v_*-v_{\pi_v}&= (T_*v_*-T_*v)+(\blank{b}-T_{\pi_v}v_{\pi_v}) &&\text{(ii)}\\
+(1-\gamma)\|v_*-v_{\pi_v}\|_\infty&\le\blank{c}\,\|v-v_*\|_\infty &&\text{(iii)}
+\end{aligned}$$
+<p>(ii) utilise que $\pi_v$ est gloutonne : $T_{\pi_v}v = T_*v$. En itération synchrone, $\delta(v_k) = \|v_{k+1}-v_k\|_\infty$, et l'on peut s'arrêter dès que $\|v_{k+1}-v_k\|_\infty\le\blank{d}$ pour garantir $\|v_*-v_{\pi_{v_k}}\|_\infty\le\varepsilon$. $\square$</p>`,
+    blanks: {
+      a: { kind: 'expr', ans: [R`\gamma\|v-v_*\|_\infty`, 'gamma||v-v_*||_inf', 'gamma||v-v*||', 'γ||v-v*||', R`\gamma\|v-v_*\|`], tex: R`\gamma\|v-v_*\|_\infty` },
+      b: { kind: 'expr', ans: [R`T_{\pi_v}v`, 'T_{pi_v}v', 'T_pi_v v', 'T_{pi_v} v', R`T_*v`, 'T_* v', 'T*v'], tex: R`T_{\pi_v}v` },
+      c: { kind: 'expr', ans: [R`2\gamma`, '2gamma', '2γ', '2*gamma'], tex: R`2\gamma` },
+      d: { kind: 'expr', ans: [R`\frac{\varepsilon(1-\gamma)^2}{2\gamma}`, 'epsilon(1-gamma)^2/(2gamma)', 'ε(1-γ)^2/(2γ)', 'eps(1-gamma)^2/(2gamma)', R`\varepsilon(1-\gamma)^2/(2\gamma)`, '(1-gamma)^2 epsilon/(2 gamma)', R`\frac{(1-\gamma)^2}{2\gamma}\varepsilon`], tex: R`\frac{\varepsilon(1-\gamma)^2}{2\gamma}` },
+    } }, H),
+
+  Object.assign({ id: 'h12d', ch: 11, title: 'Quand arrêter l\'itération de la valeur ?', src: 'HW12 2.(2) (variante)',
+    gen: r => {
+      const g = ML.EX.hw12.stop(r);
+      return { text: R`<p class="hyp"><b>Données.</b> Itération de la valeur synchrone, $\gamma = ${g.g}$, précision voulue $\varepsilon = ${g.eps}$ sur la politique renvoyée. À l'itération $k$, on mesure $\|v_{k+1}-v_k\|_\infty = ${g.d}$.</p>
+<p><b>Calcul.</b> Le seuil d'arrêt suffisant est $\frac{\varepsilon(1-\gamma)^2}{2\gamma} = \blank{a}$. Avec la mesure donnée, on a la garantie $\|v_k-v_*\|_\infty\le\blank{b}$ et $\|v_*-v_{\pi_{v_k}}\|_\infty\le\blank{c}$ : peut-on s'arrêter ? [[d]].</p>`,
+        blanks: { a: { kind: 'num', ans: g.thr }, b: { kind: 'num', ans: g.bv }, c: { kind: 'num', ans: g.bp }, d: { kind: 'word', ans: g.ok ? ['oui', 'yes'] : ['non', 'no'], tex: g.ok ? 'oui (yes)' : 'non (no)' } } };
+    } }, H),
   );
+  ML.EX.hw12 = {
+    stop: r => {
+      const g = [0.5, 0.8, 0.9][r.int(3)], eps = [0.1, 0.01][r.int(2)], thr = eps * (1 - g) ** 2 / (2 * g);
+      const d = +(thr * [0.3, 0.6, 2, 5][r.int(4)]).toPrecision(2);
+      return { g, eps, thr, d, bv: d / (1 - g), bp: 2 * g * d / (1 - g) ** 2, ok: d <= thr };
+    },
+  };
   ML.EX.hw11 = {
     mach: r => {
       for (;;) {

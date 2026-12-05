@@ -479,5 +479,34 @@ v_\pi(s) &= \sum_a\blank{b}\;q_\pi(s,a) &&\text{(ii)}
       return { text: R`<p class="hyp"><b>Data.</b> As in HW11, but "Run" yields $${g.r1}$ (stays in $s$), "Shut down" yields $${g.r2}$ (terminal, value 0), $\gamma = ${g.g}$ and $\pi$ chooses each action with probability $\frac12$.</p>
 <p><b>Computation.</b> $v_\pi(s) = \blank{a}$; $v_*(s) = \max\big(\frac{${g.r1}}{1-\gamma},\ ${g.r2}\big) = \blank{b}$, and the optimal action is [[c]].</p>` };
     } },
+
+  // ------------------------------------------------------------------ HW12
+  h12a: { title: 'One step of policy iteration by hand',
+    text: R`<p class="hyp"><b>Data.</b> Deterministic MDP, $\gamma = \frac12$. In $s_1$: $a$ (reward 1, stays in $s_1$), $b$ (reward 1, to $s_2$). In $s_2$: $a$ (reward 0, to $s_1$), $b$ (reward 2, stays in $s_2$). Start $\pi_0 = (a,a)$, greedy improvement that keeps the current action on ties.</p>
+<p><b>Computation.</b> $v_{\pi_0}(s_1) = \blank{a}$, $v_{\pi_0}(s_2) = \blank{b}$; $q_{\pi_0}(s_2,b) = \blank{c}$, hence $\pi_1(s_2) = $ [[d]] ($\pi_1(s_1) = a$). Then $v_{\pi_1}(s_2) = \blank{e}$, $v_{\pi_1}(s_1) = 2$, and $(T_*v_{\pi_1})(s_1) = \blank{f}$: the optimality equation fails, $\pi_1$ is not optimal.</p>` },
+
+  h12b: { title: 'Greedy improvement with the tie-breaking rule',
+    text: R`<p class="hyp"><b>Setup.</b> Finite MDP, $0\lt\gamma\lt1$, deterministic policies; $\pi'(s)\in\argmax_aq_\pi(s,a)$, keeping $\pi'(s) = \pi(s)$ when $\pi(s)$ is a maximizer.</p>
+<p class="claim"><b>Proposition.</b> $v_{\pi'}\ge v_\pi$, strictly somewhere if $\pi'\ne\pi$; if $\pi' = \pi$, $\pi$ is optimal.</p>
+<p><b>Proof.</b> $(T_{\pi'}v_\pi)(s) = \max_aq_\pi(s,a)\ge q_\pi(s,\pi(s)) = \blank{a}$. Since $T_{\pi'}$ is [[b]], we get $T_{\pi'}^kv_\pi\ge\dots\ge T_{\pi'}v_\pi\ge v_\pi$, and in the limit $\blank{c}\ge T_{\pi'}v_\pi\ge v_\pi$. If $\pi'(s)\ne\pi(s)$, the tie-breaking rule says that $\pi(s)$ does not [[d]] $q_\pi(s,\cdot)$: the inequality is strict at $s$. If $\pi' = \pi$, then $v_\pi = \blank{e}\,v_\pi$, hence $v_\pi = v_*$ by uniqueness of the fixed point. $\square$</p>`,
+    words: { b: { ans: ['monotone', 'monotonic', 'order-preserving'], tex: 'monotone' }, d: { ans: ['maximize', 'maximise', 'maximizes'], tex: 'maximize' } } },
+
+  h12c: { title: 'Bellman residual and quality of the greedy policy',
+    text: R`<p class="hyp"><b>Setup.</b> $\delta(v) = \|T_*v-v\|_\infty$; $\pi_v$ greedy with respect to $v$; $T_\pi$, $T_*$ are $\gamma$-contractions.</p>
+<p class="claim"><b>Proposition.</b> $\|v-v_*\|_\infty\le\frac{\delta(v)}{1-\gamma}$ and $\|v_*-v_{\pi_v}\|_\infty\le\frac{2\gamma}{(1-\gamma)^2}\delta(v)$.</p>
+<p><b>Proof.</b></p>
+$$\begin{aligned}
+\|v-v_*\|_\infty&\le\|v-T_*v\|_\infty+\|T_*v-T_*v_*\|_\infty\le\delta(v)+\blank{a} &&\text{(i)}\\
+v_*-v_{\pi_v}&= (T_*v_*-T_*v)+(\blank{b}-T_{\pi_v}v_{\pi_v}) &&\text{(ii)}\\
+(1-\gamma)\|v_*-v_{\pi_v}\|_\infty&\le\blank{c}\,\|v-v_*\|_\infty &&\text{(iii)}
+\end{aligned}$$
+<p>(ii) uses that $\pi_v$ is greedy: $T_{\pi_v}v = T_*v$. In synchronous VI, $\delta(v_k) = \|v_{k+1}-v_k\|_\infty$, and one may stop as soon as $\|v_{k+1}-v_k\|_\infty\le\blank{d}$ to guarantee $\|v_*-v_{\pi_{v_k}}\|_\infty\le\varepsilon$. $\square$</p>` },
+
+  h12d: { title: 'When to stop value iteration?',
+    gen: r => {
+      const g = ML.EX.hw12.stop(r);
+      return { text: R`<p class="hyp"><b>Data.</b> Synchronous value iteration, $\gamma = ${g.g}$, desired accuracy $\varepsilon = ${g.eps}$ on the returned policy. At iteration $k$ we measure $\|v_{k+1}-v_k\|_\infty = ${g.d}$.</p>
+<p><b>Computation.</b> The sufficient stopping threshold is $\frac{\varepsilon(1-\gamma)^2}{2\gamma} = \blank{a}$. With the given measurement, we are guaranteed $\|v_k-v_*\|_\infty\le\blank{b}$ and $\|v_*-v_{\pi_{v_k}}\|_\infty\le\blank{c}$: can we stop? [[d]].</p>` };
+    } },
   });
 })(window.ML);
